@@ -127,10 +127,11 @@ try {
   const managementMigration = migrations.find((name) =>
     name.endsWith("_member_management.sql"),
   );
+  const sportMigration=migrations.find(name=>name.endsWith("_member_guests_history.sql"));
   // Apply legacy contract regressions before checking intentionally changed contracts.
   // Apply every migration in order; the new rule preserves unconfigured groups.
   for (const name of migrations) {
-    if (name === memberMigration || name === managementMigration) continue;
+    if (name === memberMigration || name === managementMigration || name === sportMigration) continue;
     if (memberMigration && name === primaryMigration) {
       const proposed = readFileSync(
         path.join(root, "supabase/migrations", memberMigration),
@@ -172,6 +173,13 @@ try {
             (bChecked.stderr.match(/NOTICE:\s+ok -/g) ?? []).length +
             " SQL assertions; no location L dependency",
         );
+      }
+      if(sportMigration&&managementMigration){
+       const b=readFileSync(path.join(root,"supabase/migrations",managementMigration),"utf8");
+       const c=readFileSync(path.join(root,"supabase/migrations",sportMigration),"utf8");
+       const tests=readFileSync(path.join(root,"tests/database/member-guests-history.sql"),"utf8").replace("\nbegin;","\n").replace(/\nrollback;\s*$/,"\n");
+       const checked=sql("begin;"+proposed+";"+b+";"+c+";"+tests+";rollback;");
+       console.log("SPORT C baseline-8 OK: "+(checked.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions; without L");
       }
       if (
         sql(
@@ -1274,6 +1282,20 @@ try {
       "GENERATED_MEMBER_TYPES " + JSON.stringify({ content: generated.stdout }),
     );
   }
+  if(sportMigration){
+   const c=readFileSync(path.join(root,"supabase/migrations",sportMigration),"utf8");
+   const failed=docker(sqlArgs,"begin;"+c+";select 1/0;commit;",true);
+   if(failed.status===0||sql("select to_regclass('private.occasional_attendance') is null;").stdout.trim()!=="t")throw Error("C DDL rollback failed");
+   sql("begin;"+c+";commit;");
+   const checked=sql(readFileSync(path.join(root,"tests/database/member-guests-history.sql"),"utf8"));
+   console.log("SPORT C with L OK: "+(checked.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions; NOT JWT evidence");
+   const require=createRequire(import.meta.url);const native=path.join(path.dirname(require.resolve("@supabase/cli-linux-x64/package.json")),"bin","supabase");
+   docker(["cp",native,container+":/tmp/supabase"]);
+   const generated=docker(["exec","-e","DO_NOT_TRACK=1",container,"timeout","45","/tmp/supabase","gen","types","--db-url","postgresql://postgres@127.0.0.1:5432/postgres?sslmode=disable","--schema","public"]);
+   if(!generated.stdout.includes('"sport_command"'))throw Error("Official C RPC types missing");
+   console.log("GENERATED_SPORT_TYPES "+JSON.stringify({content:generated.stdout}));
+  }
+
 } finally {
   docker(["rm", "--force", "--volumes", container], undefined, true);
 }

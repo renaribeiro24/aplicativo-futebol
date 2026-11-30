@@ -1,4 +1,3 @@
--- DRAFT; CLI filename and isolated tests still pending. Do not apply.
 -- Increment C: isolated validation only. A/B prerequisites; L optional.
 do $$begin if to_regprocedure('public.member_command(text,uuid,uuid,jsonb)') is null then raise exception 'B required';end if;end$$;
 create table private.sport_codes(player_id uuid primary key references public.players(id) on delete restrict,code uuid not null unique default gen_random_uuid());
@@ -155,6 +154,8 @@ begin
   update private.sport_invitations set state='revoked' where id=(payload->>'id')::uuid and match_id=m and state='pending' returning id into rid;
   if rid is null then raise exception 'Invitation unavailable' using errcode='P4090';end if;result:=jsonb_build_object('revoked',true);
  elsif op='cancel' then
+  select player_id into pid from private.occasional_attendance where id=(payload->>'id')::uuid and match_id=m;
+  if exists(select 1 from (select distinct on(event_id) * from private.sport_revisions where match_id=m order by event_id,version desc) e where e.player_id=pid and e.valid) then raise exception 'Correct registered events before cancellation' using errcode='23514';end if;
   if coalesce(char_length(note),0) not between 1 and 500 then raise exception 'Audit note required' using errcode='23514';end if;
   update private.occasional_attendance set status='cancelled' where id=(payload->>'id')::uuid and match_id=m returning id into rid;
   if rid is null then raise exception 'Participation unavailable' using errcode='42501';end if;result:=jsonb_build_object('cancelled',true);
@@ -182,8 +183,8 @@ begin
   if op='link' then
    select p.id into dest from private.sport_codes c join public.players p on p.id=c.player_id where c.code=(payload->>'code')::uuid and p.user_id is not null and p.deleted_at is null;
    if dest is null then raise exception 'Destination unavailable' using errcode='42501';end if;
-   if exists(with rows as(select match_id,player_id from private.occasional_attendance where group_id=g and status='confirmed' union select match_id,player_id from public.match_attendance where group_id=g and status='confirmed')
-    select 1 from rows a join rows b on a.match_id=b.match_id where a.player_id=pid and b.player_id<>pid and private.sport_person(g,b.player_id)=dest) then raise exception 'Conflicting participation' using errcode='23505';end if;
+   if exists(with participation_rows as(select match_id,player_id from private.occasional_attendance where group_id=g and status='confirmed' union select match_id,player_id from public.match_attendance where group_id=g and status='confirmed')
+    select 1 from participation_rows a join participation_rows b on a.match_id=b.match_id where a.player_id=pid and b.player_id<>pid and private.sport_person(g,b.player_id)=dest) then raise exception 'Conflicting participation' using errcode='23505';end if;
    if exists(select 1 from private.sport_identity_links where id=oldlink and target=dest) then raise exception 'Already linked' using errcode='23505';end if;
   elsif oldlink is null then raise exception 'Link unavailable' using errcode='P4090';end if;
   update private.sport_identity_links set ended_at=clock_timestamp(),ended_by=u where id=oldlink;
