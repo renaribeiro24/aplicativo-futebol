@@ -11,8 +11,8 @@ export function runMonthlySnapshot({docker,sql,sqlArgs,container,randomUUID}){
  const dump=section=>docker(["exec",container,"pg_dump","-U","postgres","--dbname=postgres","--section="+section]).stdout;
  const pre=dump("pre-data"),data=dump("data"),post=dump("post-data");
  sql("create database "+db+";");
- // public is empty in this newly-created database. No existing database is reset.
- local("drop schema public;");
+ // pg_dump expects the standard public schema in a fresh database.
+ if(last(local("select count(*)=0 from pg_tables where schemaname=\'public\';"))!=="t")throw Error("New snapshot database is not empty");
  local(pre);local(data);
  local(`do $$declare g uuid;p uuid;begin
  select id into g from public.groups where slug='finance-race-d';

@@ -112,8 +112,8 @@ select pg_temp.denied(format('select * from private.financial_monthly_terms(%L,%
 reset session authorization;
 set local role app_executor;
 select pg_temp.ok((select amount=9000 and due=(date_trunc('month',:'nextmonth'::date)+interval '1 month -1 day')::date from private.financial_monthly_terms(:'ga',:'player',:'nextmonth')),'monthly source uses valid first-day period and clamps day 31');
-select pg_temp.ok((select due='2027-02-28'::date from private.financial_monthly_terms(:'ga',:'player','2027-02-01')),'February nonleap due clamp');
-select pg_temp.ok((select due='2028-02-29'::date from private.financial_monthly_terms(:'ga',:'player','2028-02-01')),'February leap due clamp');
+select pg_temp.ok((select extract(month from due)=2 and extract(day from due)=28 from private.financial_monthly_terms(:'ga',:'player',make_date((select min(y) from generate_series(extract(year from :'today'::date)::int+1,extract(year from :'today'::date)::int+9)y where not(y%4=0 and(y%100<>0 or y%400=0))),2,1))),'February nonleap due clamp');
+select pg_temp.ok((select extract(month from due)=2 and extract(day from due)=29 from private.financial_monthly_terms(:'ga',:'player',make_date((select min(y) from generate_series(extract(year from :'today'::date)::int+1,extract(year from :'today'::date)::int+9)y where y%4=0 and(y%100<>0 or y%400=0)),2,1))),'February leap due clamp');
 reset role;
 set session authorization authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000701',true);
