@@ -53,6 +53,10 @@ export async function runFinanceConcurrency({sql,sqlAsync,sleep,randomUUID}){
  sql(session(801)+sports("link",g,null,{player:guest.player,code,note:"Synthetic audited identity"})+"commit;");
  sql(session(801)+rpc("issue_match",g,charge)+"commit;");
  if(last(sql("select count(*)=1 and min(player_id::text)="+quote(guest.player)+" and min(amount_cents)=3200 from private.financial_obligations where group_id="+quote(g)+";"))!=="t")throw Error("Identity consolidation changed financial original");
+ sql(session(801)+"select public.member_command('create_invitation',"+quote(g)+",gen_random_uuid(),"+payload({email:"finance-race-804@example.invalid",token_hash:"e1".repeat(32),delivery:"manual"})+");commit;");
+ sql(session(804)+"select public.member_command('accept',null,gen_random_uuid(),"+payload({kind:"individual",token_hash:"e1".repeat(32)})+");commit;");
+ const ownData=JSON.parse(last(sql(session(804)+rpc("data",g)+"commit;")));
+ if(ownData.obligations.length!==1||ownData.obligations[0].amount!==3200||ownData.obligations[0].player!==guest.player)throw Error("Admitted identity lost original financial history");
  console.log("FINANCE D identity PASS: association preserves original beneficiary, amount and single obligation");
  const rollbackMatch=last(sql(session(801)+"insert into public.matches(group_id,title,starts_at,ends_at,capacity)values("+quote(g)+",'Finance rollback game',clock_timestamp(),clock_timestamp()+interval '1 hour',5) returning id;commit;"));
  const rollbackGuest=JSON.parse(last(sql(session(801)+sports("quick",g,rollbackMatch,{name:"Finance rollback guest"})+"commit;")));

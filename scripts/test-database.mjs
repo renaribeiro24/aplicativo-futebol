@@ -1417,7 +1417,7 @@ try {
     console.log("FINANCE D with L PASS: "+(checked.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions; isolated claims only");
     await runFinanceConcurrency({sql,sqlAsync,sleep,randomUUID});
     for(const file of ["member-management.sql","member-guests-history.sql"]){
-      const checkedAgain=sql(readFileSync(path.join(root,"tests/database",file),"utf8").replace(/repeat\(\'([a-f0-9])\',64\)/g,(_match,c)=>"repeat(\'d"+c+"\',32)"));
+      const checkedAgain=sql(readFileSync(path.join(root,"tests/database",file),"utf8").replace(/repeat\('([a-f0-9])',64\)/g,(_match,c)=>"repeat('d"+c+"',32)"));
       console.log("FINANCE D regression "+file+" PASS: "+(checkedAgain.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions");
     }
     const require = createRequire(import.meta.url);

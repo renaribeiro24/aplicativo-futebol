@@ -66,6 +66,31 @@ reset session authorization;
 select pg_temp.ok((select count(*)=2 from private.financial_obligations where group_id=:'ga'),'denied writes do not change obligations');
 select pg_temp.ok((select count(*)=1 from public.group_members where group_id=:'ga' and role='owner' and status='active'),'owner preserved');
 select pg_temp.ok(not has_schema_privilege('app_executor','auth','USAGE') and not has_table_privilege('app_executor','auth.users','SELECT'),'no new Auth grants');
+
+-- Real command path for period exemptions, using only future timestamps and short local waits.
+set session authorization authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000701',true);
+select public.finance_command('exempt_period',:'ga',gen_random_uuid(),jsonb_build_object('player',:'player','kind','casual','starts',clock_timestamp()+interval '50 milliseconds')) as autoex \gset
+select public.finance_command('exempt_period',:'ga',gen_random_uuid(),jsonb_build_object('player',:'guest'::jsonb->>'player','kind','guest','starts',clock_timestamp()+interval '50 milliseconds')) as guestex \gset
+select pg_sleep(0.08);
+insert into public.matches(group_id,title,starts_at,ends_at,capacity) values(:'ga','Finance exempt synthetic',clock_timestamp(),clock_timestamp()+interval '1 hour',5) returning id as exemptmatch \gset
+insert into public.match_attendance(group_id,match_id,player_id,status) values(:'ga',:'exemptmatch',:'player','confirmed') returning id as exemptpa \gset
+select public.sport_command('quick',:'ga',:'exemptmatch',gen_random_uuid(),jsonb_build_object('player',:'guest'::jsonb->>'player')) as exemptga \gset
+select public.sport_command('complete',:'ga',:'exemptmatch',gen_random_uuid());
+select public.finance_command('issue_match',:'ga',gen_random_uuid(),jsonb_build_object('match',:'exemptmatch','kind','casual','attendance',:'exemptpa','due',:'today')) as autoc \gset
+select public.finance_command('issue_match',:'ga',gen_random_uuid(),jsonb_build_object('match',:'exemptmatch','kind','guest','attendance',:'exemptga'::jsonb->>'id','due',:'today')) as autog \gset
+select pg_temp.ok((select x->>'state'='exempt' from jsonb_array_elements(public.finance_command('data',:'ga')->'obligations')x where x->>'id'=:'autoc'::jsonb->>'id'),'period exemption applies total member obligation');
+select pg_temp.ok((select x->>'state'='exempt' and x->>'amount'='3500' from jsonb_array_elements(public.finance_command('data',:'ga')->'obligations')x where x->>'id'=:'autog'::jsonb->>'id'),'period guest exemption preserves independent price');
+select public.finance_command('revoke_exemption',:'ga',gen_random_uuid(),jsonb_build_object('id',:'autoex'::jsonb->>'id'));
+select public.finance_command('revoke_exemption',:'ga',gen_random_uuid(),jsonb_build_object('id',:'guestex'::jsonb->>'id'));
+select pg_temp.ok((select x->>'state'='exempt' from jsonb_array_elements(public.finance_command('data',:'ga')->'obligations')x where x->>'id'=:'autog'::jsonb->>'id'),'revocation does not reopen prior exempt obligation');
+insert into public.matches(group_id,title,starts_at,ends_at,capacity) values(:'ga','Finance after revocation synthetic',clock_timestamp(),clock_timestamp()+interval '1 hour',5) returning id as aftermatch \gset
+select public.sport_command('quick',:'ga',:'aftermatch',gen_random_uuid(),jsonb_build_object('player',:'guest'::jsonb->>'player')) as afterga \gset
+select public.sport_command('complete',:'ga',:'aftermatch',gen_random_uuid());
+select public.finance_command('issue_match',:'ga',gen_random_uuid(),jsonb_build_object('match',:'aftermatch','kind','guest','attendance',:'afterga'::jsonb->>'id','due',:'today')) as afterc \gset
+select pg_temp.ok((select x->>'state'='pending' from jsonb_array_elements(public.finance_command('data',:'ga')->'obligations')x where x->>'id'=:'afterc'::jsonb->>'id'),'revocation affects future facts only');
+reset session authorization;
+
 -- Component used by actual monthly command; future-only setup, no clock bypass.
 set session authorization authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000701',true);
@@ -89,6 +114,6 @@ select pg_temp.denied(format('select public.finance_command(''issue_monthly'',%L
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000704',true);
 select pg_temp.denied(format('select public.finance_command(''data'',%L)',:'ga'),'42501','inactive member loses private financial access');
 reset session authorization;
-select pg_temp.ok((select count(*)=2 from private.financial_obligations where group_id=:'ga'),'inactivation preserves prior obligations');
+select pg_temp.ok((select count(*)=5 from private.financial_obligations where group_id=:'ga'),'inactivation preserves prior obligations');
 
 rollback;
