@@ -3,7 +3,15 @@ import Link from "next/link";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { SportForm } from "./form";
-import { rows, row, field, instant, matchLabel, attendanceLabel, type SportRow } from "./view";
+import {
+  rows,
+  row,
+  field,
+  instant,
+  matchLabel,
+  attendanceLabel,
+  type SportRow,
+} from "./view";
 const hidden = (name: string, value: string) => (
   <input type="hidden" name={name} value={value} />
 );
@@ -138,9 +146,7 @@ export function SportMatchPanel({
         </p>
       )}
       <header className="brand-surface space-y-3 rounded-xl border border-border p-5">
-        <Badge>
-          {matchLabel(data.status)}
-        </Badge>
+        <Badge>{matchLabel(data.status)}</Badge>
         <h1 className="text-3xl font-semibold [overflow-wrap:anywhere]">
           {field(data, "title")}
         </h1>
@@ -167,8 +173,7 @@ export function SportMatchPanel({
                   </strong>
                   <p className="text-sm">
                     {p.kind === "guest" ? "Convidado ocasional" : "Integrante"}{" "}
-                    ·{" "}
-                    {attendanceLabel(p.status)}
+                    · {attendanceLabel(p.status)}
                   </p>
                   {manager &&
                     p.kind === "guest" &&
@@ -181,7 +186,18 @@ export function SportMatchPanel({
                         <Note />
                       </>,
                     )}
-                  {manager && data.status!=="cancelled" && p.kind==="guest" && p.status==="cancelled" && form("restore","Restaurar participação com auditoria",<>{hidden("id",field(p,"id"))}<Note/></>)}
+                  {manager &&
+                    data.status !== "cancelled" &&
+                    p.kind === "guest" &&
+                    p.status === "cancelled" &&
+                    form(
+                      "restore",
+                      "Restaurar participação com auditoria",
+                      <>
+                        {hidden("id", field(p, "id"))}
+                        <Note />
+                      </>,
+                    )}
                 </li>
               ))}
             </ul>
