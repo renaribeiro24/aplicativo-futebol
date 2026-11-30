@@ -52,7 +52,7 @@ create table private.financial_exemptions(
  check(ends_at is null or ends_at>starts_at),check((revoked_at is null)=(revoked_by is null)),check(revoked_at is null or revoked_at>=created_at),
  exclude using gist(group_id extensions.gist_uuid_ops with =,player_id extensions.gist_uuid_ops with =,kind extensions.gist_text_ops with =,
  (coalesce(participation_period_id,'00000000-0000-0000-0000-000000000000'::uuid)) extensions.gist_uuid_ops with =,
- tstzrange(starts_at,greatest(starts_at,least(ends_at,revoked_at)),'[)') with &&)
+ tstzrange(starts_at,case when ends_at is null and revoked_at is null then null else greatest(starts_at,least(ends_at,revoked_at))end,'[)') with &&)
 );
 create index exemptions_actor on private.financial_exemptions(actor);
 create index exemptions_revoker on private.financial_exemptions(revoked_by) where revoked_by is not null;
@@ -76,9 +76,14 @@ do $$declare t text;begin foreach t in array array['guest_prices','financial_obl
 execute format('alter table private.%I enable row level security',t);execute format('alter table private.%I owner to app_executor',t);
 execute format('revoke all on private.%I from public,anon,authenticated,service_role',t);end loop;end$$;
 -- Finance records are not editable/deletable APIs; narrowly scoped changes happen only in commands.
+create function private.guard_finance_append_only() returns trigger language plpgsql set search_path='' as $$begin raise exception 'Financial history is append-only' using errcode='42501';end$$;
+alter function private.guard_finance_append_only() owner to app_executor;
+revoke all on function private.guard_finance_append_only() from public,anon,authenticated,service_role;
+do $$declare t text;begin foreach t in array array['financial_obligations','obligation_waivers','finance_audit','finance_receipts'] loop
+execute format('create trigger finance_append_only before update or delete on private.%I for each row execute function private.guard_finance_append_only()',t);end loop;end$$;
 create function private.financial_monthly_terms(g uuid,p uuid,d date)
 returns table(period_id uuid,term_id uuid,policy_id uuid,amount integer,due date,service_at timestamptz)
-language sql stable set search_path='' as $
+language sql stable set search_path='' as $$
  select pp.id,bt.id,pr.id,pr.monthly_amount_cents,
  make_date(extract(year from d)::int,extract(month from d)::int,least(pr.due_day,extract(day from(d+interval '1 month -1 day'))::int)),
  d::timestamp at time zone gr.timezone
@@ -88,7 +93,7 @@ language sql stable set search_path='' as $
  join public.group_pricing_policies pr on pr.group_id=g and pr.monthly_enabled and pr.effective_from<=d and(pr.effective_until is null or pr.effective_until>d)
  where gr.id=g and gr.deleted_at is null and extract(day from d)=1
  order by(bt.participation_period_id is not null)desc limit 1
-$;
+$$;
 alter function private.financial_monthly_terms(uuid,uuid,date) owner to app_executor;
 revoke all on function private.financial_monthly_terms(uuid,uuid,date) from public,anon,authenticated,service_role;
 create function private.finance_command_impl(op text,g uuid,req uuid,payload jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
