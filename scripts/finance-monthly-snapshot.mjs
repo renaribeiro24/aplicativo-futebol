@@ -23,6 +23,11 @@ export function runMonthlySnapshot({docker,sql,sqlArgs,container,randomUUID}){
  update public.member_billing_terms set billing_type='monthly',effective_from=date_trunc('month',clock_timestamp()at time zone 'America/Sao_Paulo')::date where group_id=g and player_id=p and effective_until is null;
  insert into public.group_pricing_policies(group_id,monthly_enabled,monthly_amount_cents,casual_enabled,casual_amount_cents,due_day,effective_from)
  values(g,true,9000,false,null,31,date_trunc('month',clock_timestamp()at time zone 'America/Sao_Paulo')::date);
+ -- A legacy classification and an explicit current-period classification can coexist.
+ select id into p from public.players where user_id='00000000-0000-4000-8000-000000000804';
+ update public.member_participation_periods set source='observed_at_migration',started_at=(date_trunc('month',clock_timestamp()at time zone 'America/Sao_Paulo')-interval '1 day')at time zone 'America/Sao_Paulo' where group_id=g and player_id=p and ended_at is null;
+ update public.member_billing_terms set effective_from=date_trunc('month',clock_timestamp()at time zone 'America/Sao_Paulo')::date where group_id=g and player_id=p and effective_until is null;
+ insert into public.member_billing_terms(group_id,player_id,billing_type,effective_from)values(g,p,'monthly',date_trunc('month',clock_timestamp()at time zone 'America/Sao_Paulo')::date);
  end$$;`);
  local(post);
  if(last(local("select pg_get_userbyid(proowner)='app_executor' from pg_proc where oid='private.finance_command_impl(text,uuid,uuid,jsonb)'::regprocedure;"))!=="t"||
@@ -40,6 +45,9 @@ export function runMonthlySnapshot({docker,sql,sqlArgs,container,randomUUID}){
  const own=JSON.parse(last(local(session(803)+"select public.finance_command('data',"+q(g)+");commit;")));
  if(own.obligations.length!==1||own.obligations[0].amount!==9000||own.obligations[0].kind!=="monthly")throw Error("Monthly original amount or private read failed");
  if(last(local("select due_on=(date_trunc('month',service_at at time zone 'America/Sao_Paulo')+interval '1 month -1 day')::date from private.financial_obligations where id="+q(first.id)+";"))!=="t")throw Error("Monthly due-day clamp failed");
+ const casualPlayer=last(local("select id from public.players where user_id='00000000-0000-4000-8000-000000000804';"));
+ const overridden=docker([...sqlArgs,"--dbname="+db],session(801)+"select public.finance_command('issue_monthly',"+q(g)+",gen_random_uuid(),"+q(JSON.stringify({player:casualPlayer,competence:d}))+"::jsonb);commit;",true);
+ if(overridden.status===0||!overridden.stderr.includes("Applicable monthly participation"))throw Error("Legacy monthly term overrode explicit current casual classification");
  const past=JSON.stringify({player:p,competence:last(local("select "+q(d)+"::date-interval '1 month';")).slice(0,10)});
  const refused=docker([...sqlArgs,"--dbname="+db],session(801)+"select public.finance_command('issue_monthly',"+q(g)+",gen_random_uuid(),"+q(past)+"::jsonb);commit;",true);
  if(refused.status===0||!refused.stderr.includes("Explicit current competence only"))throw Error("Retroactive monthly obligation accepted");
