@@ -1,4 +1,8 @@
-import { financialReviewSource, financeReviewProposal, runFinanceReview } from "./finance-review.mjs";
+import {
+  financialReviewSource,
+  financeReviewProposal,
+  runFinanceReview,
+} from "./finance-review.mjs";
 import { runMonthlySnapshot } from "./finance-monthly-snapshot.mjs";
 import { runFinanceConcurrency } from "./finance-concurrency.mjs";
 import { runSportConcurrency } from "./sport-concurrency.mjs";
@@ -236,9 +240,25 @@ try {
             (tested.stderr.match(/NOTICE:\s+ok -/g) ?? []).length +
             " assertions; isolated claims only",
         );
-        for(const proposed of [false,true]){
-          const inspected=sql("begin;"+sources.join(";")+";"+(proposed?financeReviewProposal(root):"")+";"+financialReviewSource(root,tests,proposed)+";rollback;");
-          console.log("FINANCE REVIEW without L "+(proposed?"proposal PASS":"baseline KNOWN DEFECT reproduced")+": "+(inspected.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions");
+        for (const proposed of [false, true]) {
+          const inspected = sql(
+            "begin;" +
+              sources.join(";") +
+              ";" +
+              (proposed ? financeReviewProposal(root) : "") +
+              ";" +
+              financialReviewSource(root, tests, proposed) +
+              ";rollback;",
+          );
+          console.log(
+            "FINANCE REVIEW without L " +
+              (proposed
+                ? "proposal PASS"
+                : "baseline KNOWN DEFECT reproduced") +
+              ": " +
+              (inspected.stderr.match(/NOTICE:\s+ok -/g) ?? []).length +
+              " assertions",
+          );
         }
       }
       if (
@@ -1481,7 +1501,7 @@ try {
         (checked.stderr.match(/NOTICE:\s+ok -/g) ?? []).length +
         " assertions; isolated claims only",
     );
-    runFinanceReview({root,sql});
+    runFinanceReview({ root, sql });
     await runFinanceConcurrency({ sql, sqlAsync, sleep, randomUUID });
     runMonthlySnapshot({ docker, sql, sqlArgs, container, randomUUID });
     for (const file of ["member-management.sql", "member-guests-history.sql"]) {

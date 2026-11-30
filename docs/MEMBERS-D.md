@@ -161,3 +161,9 @@ O executor permanece indisponível; worktree local não foi lido nem alterado. T
 A suíte complementar reproduz a falha original explicitamente como KNOWN DEFECT, testa a proposta revertida, cobre início/fim retroativo, nulo, infinito, intervalo vazio, sobreposição, adjacência e novo encerramento. Confere persistência de fins válidos, proteção por papel e fingerprint das obrigações já constituídas.
 
 O SHA/CI da revisão deve ser identificado no relatório e no PR. Não considerar as observações KNOWN DEFECT como aprovação funcional do comportamento original. D permanece aberto por ratificação e integração da correção proposta; nenhuma autorização remota, merge, deploy ou E está implícita.
+
+### Resultado da primeira rodada complementar
+
+A execução 46502696880 reproduziu o defeito e aprovou a proposta em PostgreSQL isolado nas duas bases: 78 verificações na observação original e 79 na proposta por base. O workflow dessa rodada parou exclusivamente na formatação dos dois scripts alterados; não é CI final aprovado. A rodada final inclui ainda testes de imutabilidade e intervalos invertidos e deve ser identificada no PR/relatório.
+
+As regras financeiras listadas acima continuam pendentes de ratificação. A proposta permanece fora de supabase/migrations, e o comportamento original de D não é considerado corrigido pela execução dos testes.

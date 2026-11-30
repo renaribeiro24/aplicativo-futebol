@@ -18,6 +18,9 @@ select pg_temp.denied(format('select public.finance_command(''guest_price'',%L,g
 select pg_temp.denied(format('select public.finance_command(''close_price'',%L,gen_random_uuid(),''{}'')',:'ga'),'42501','review: admin cannot close policy');
 select pg_temp.denied(format('select public.finance_command(''close_guest_price'',%L,gen_random_uuid(),''{}'')',:'ga'),'42501','review: admin cannot close guest policy');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000701',true);
+select pg_temp.denied(format('update public.group_pricing_policies set casual_amount_cents=1 where id=%L',:'pol'::jsonb->>'id'),'42501','review: commenced member price amount is immutable');
+select pg_temp.denied('update private.guest_prices set amount_cents=1','42501','review: private guest prices have no direct update permission');
+select pg_temp.denied('update private.financial_obligations set amount_cents=1','42501','review: client cannot rewrite original obligation amount');
 savepoint future_pending;
 select public.finance_command('issue_match',:'ga',gen_random_uuid(),jsonb_build_object('match',:'match','attendance',:'oa','kind','casual','due',:'today'::date+5)) as pending_future \gset
 select pg_temp.ok((select x->>'state'='pending' and (x->>'due')::date>:'today'::date from jsonb_array_elements(public.finance_command('data',:'ga')->'obligations')x where x->>'id'=:'pending_future'::jsonb->>'id'),'review: pending can have a future due date and is not delinquency');
@@ -31,6 +34,8 @@ select public.finance_command('price',:'gb',gen_random_uuid(),jsonb_build_object
 select public.finance_command('guest_price',:'gb',gen_random_uuid(),jsonb_build_object('from',:'today'::date+10,'amount',3400)) as review_guest \gset
 select pg_temp.denied(format('select public.finance_command(''price'',%L,gen_random_uuid(),%L::jsonb)',:'gb',jsonb_build_object('from',:'today'::date-1,'monthly_enabled',false,'casual_enabled',true,'casual_amount_cents',1)),'23514','review: retroactive member policy creation rejected');
 select pg_temp.denied(format('select public.finance_command(''guest_price'',%L,gen_random_uuid(),%L::jsonb)',:'gb',jsonb_build_object('from',:'today'::date-1,'amount',1)),'23514','review: retroactive guest policy creation rejected');
+select pg_temp.denied(format('select public.finance_command(''price'',%L,gen_random_uuid(),%L::jsonb)',:'gb',jsonb_build_object('from',:'today'::date+30,'until',:'today'::date+29,'monthly_enabled',false,'casual_enabled',true,'casual_amount_cents',1)),'23514','review: reversed member interval rejected at creation');
+select pg_temp.denied(format('select public.finance_command(''guest_price'',%L,gen_random_uuid(),%L::jsonb)',:'gb',jsonb_build_object('from',:'today'::date+30,'until',:'today'::date+29,'amount',1)),'23514','review: reversed guest interval rejected at creation');
 select pg_temp.denied(format('select public.finance_command(''price'',%L,gen_random_uuid(),%L::jsonb)',:'gb',jsonb_build_object('from','infinity','monthly_enabled',false,'casual_enabled',true,'casual_amount_cents',1)),'23514','review: infinite member policy start rejected');
 select pg_temp.denied(format('select public.finance_command(''guest_price'',%L,gen_random_uuid(),%L::jsonb)',:'gb',jsonb_build_object('from','infinity','amount',1)),'23514','review: infinite guest policy start rejected');
 select pg_temp.denied(format('select public.finance_command(''price'',%L,gen_random_uuid(),%L::jsonb)',:'gb',jsonb_build_object('from',:'today'::date+15,'monthly_enabled',false,'casual_enabled',true,'casual_amount_cents',1)),'23P01','review: member overlapping policy rejected');
