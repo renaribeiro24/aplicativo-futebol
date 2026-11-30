@@ -138,7 +138,11 @@ close_guest_price exige data explícita, finita, futura e posterior ao início; 
 
 Defeito técnico: close_price com until=null ou sem until atualiza a linha mantendo effective_until=null e retorna ID como sucesso; também cria recibo/auditoria de encerramento sem encerramento real. Isso não cria uma vigência retroativa, mas é confirmação indevida e diverge de close_guest_price.
 
-Proposta concreta em docs/proposals/member-financial-close-price.sql: exigir fim explícito, finito e estritamente futuro antes do UPDATE. Mesmo corpo/signature/owner/ACLs, mesmos locks, autorização e recibos; somente essa validação e o uso da data validada mudam. Não altera preços, obrigações, pró-rata, modalidades ou regras de geração.
+Proposta concreta em docs/proposals/member-financial-close-price.sql: exigir fim explícito, finito e estritamente futuro antes do UPDATE. Mesmo corpo/signature/owner/ACLs, mesmos locks, autorização e recibos; as alterações limitam-se à validação do encerramento e à atualização da data de referência após esperas por locks nas quatro operações de preços. Não altera preços, obrigações, pró-rata, modalidades ou regras de geração.
+
+A validação estrutural também ocorre antes da consulta do recibo: um recibo antigo de falso sucesso com fim nulo não pode continuar reproduzindo a confirmação indevida. Replays válidos continuam idempotentes e não reexecutam gravação. Há fixture sintética específica para esse caso.
+
+A inspeção também encontrou uma assimetria temporal: o trigger de group_pricing_policies consulta o dia novamente ao gravar, enquanto guest_prices usa o dia calculado antes da espera do advisory lock. A proposta renova a referência temporal após essa espera, mantendo os mesmos critérios de não retroatividade. A passagem real de meia-noite durante contenção NÃO foi executada; os testes cobrem os limites de datas normais e a inspeção do ponto de revalidação, sem alegar prova exaustiva de relógio.
 
 A proposta NÃO é migration e NÃO é integrada permanentemente à implementação. O runner a avalia apenas em transação descartável e reverte o corpo da função; verifica hash, proprietário e grants após rollback. Uma eventual integração deverá ser preparada como NOVA migration após revisão, sem editar D ou migrations anteriores. A falha permanece na implementação original até essa integração; CI de diagnóstico não significa falha resolvida no produto.
 

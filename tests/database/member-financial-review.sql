@@ -54,6 +54,10 @@ select public.finance_command('guest_price',:'gb',gen_random_uuid(),jsonb_build_
 select pg_temp.ok(jsonb_array_length(public.finance_command('data',:'gb')->'prices')=2 and jsonb_array_length(public.finance_command('data',:'gb')->'guestPrices')=2,'review: adjacent exclusive-end periods allowed without overlap');
 select pg_temp.denied(format('select public.finance_command(''close_price'',%L,gen_random_uuid(),%L::jsonb)',:'gb',jsonb_build_object('id',:'review_price'::jsonb->>'id','until',:'today'::date+25)),'42501','review: already closed member policy cannot be extended through close_price');
 select pg_temp.denied(format('select public.finance_command(''close_guest_price'',%L,gen_random_uuid(),%L::jsonb)',:'gb',jsonb_build_object('id',:'review_guest'::jsonb->>'id','until',:'today'::date+25)),'23514','review: already closed guest policy cannot be extended through close_guest_price');
+select pg_temp.ok((select count(*)=2 from public.group_pricing_policies where group_id=:'gb'),'review: other tenant has real shared tariff fixtures');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000704',true);
+select pg_temp.ok((select count(*)=0 from public.group_pricing_policies where group_id=:'gb'),'review: direct RLS hides populated other-tenant price history');
+select pg_temp.denied(format('select public.finance_command(''data'',%L)',:'gb'),'42501','review: populated other-tenant financial projection denied');
 reset session authorization;
 select pg_temp.ok((select md5(jsonb_agg(to_jsonb(o) order by o.id)::text)=:'prior_ledger' from private.financial_obligations o),'review: pricing review does not rewrite constituted obligations');
 set session authorization authenticated;

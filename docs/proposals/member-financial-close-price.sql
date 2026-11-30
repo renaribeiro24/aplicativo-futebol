@@ -39,10 +39,19 @@ if op='data' then
 end if;
 if req is null then raise exception 'Request required' using errcode='22023';end if;
 if op in ('guest_price','close_guest_price','price','close_price') and actor_role<>'owner' then raise exception 'Only owner sets prices' using errcode='42501';end if;
+-- Reject structurally invalid closures even when an old false-success receipt exists.
+if op='close_price' then
+ d:=(payload->>'until')::date;
+ if d is null or not isfinite(d) then raise exception 'Explicit finite closure required' using errcode='23514';end if;
+end if;
 perform pg_advisory_xact_lock(hashtextextended('finance:'||u::text,0));
 h:=sha256(convert_to(jsonb_build_array(op,g,payload)::text,'UTF8'));
 select * into rec from private.finance_receipts where actor=u and request=req;
 if found then if rec.input_hash<>h then raise exception 'Request changed' using errcode='22023';end if;return rec.result;end if;
+-- Refresh temporal validation after lock waits; cached valid replays above remain unchanged.
+if op in ('price','close_price','guest_price','close_guest_price') then
+ now_at:=clock_timestamp();today:=(now_at at time zone zone)::date;
+end if;
 note:=nullif(btrim(payload->>'note'),'');if char_length(note)>500 then raise exception 'Note too long' using errcode='23514';end if;
 if op='guest_price' then
  d:=(payload->>'from')::date;until_d:=(payload->>'until')::date;amount:=(payload->>'amount')::integer;
@@ -57,8 +66,7 @@ elsif op='price' then
  insert into public.group_pricing_policies(group_id,monthly_enabled,monthly_amount_cents,casual_enabled,casual_amount_cents,due_day,effective_from,effective_until)
  values(g,(payload->>'monthly_enabled')::boolean,(payload->>'monthly_amount_cents')::integer,(payload->>'casual_enabled')::boolean,(payload->>'casual_amount_cents')::integer,(payload->>'due_day')::smallint,(payload->>'from')::date,(payload->>'until')::date) returning id into rid;
 elsif op='close_price' then
- d:=(payload->>'until')::date;
- if d is null or not isfinite(d) or d<=today then raise exception 'Explicit future closure required' using errcode='23514';end if;
+ if d<=today then raise exception 'Explicit future closure required' using errcode='23514';end if;
  update public.group_pricing_policies set effective_until=d where id=(payload->>'id')::uuid and group_id=g and effective_until is null returning id into rid;
  if not found then raise exception 'Policy unavailable' using errcode='42501';end if;
 elsif op in ('issue_monthly','issue_match') then
