@@ -8,9 +8,9 @@ O executor local permaneceu indisponível. Seu worktree não pôde ser inspecion
 
 Migration preparada: `20261130184730_member_financial.sql`, nome gerado por Supabase CLI no workflow 46487959511. Não altera migrations anteriores, não faz seed/backfill, não modifica registros existentes nem constitui obrigações ao instalar. Requer A/B/C; L não é dependência. Nenhuma migration foi aplicada remotamente nesta entrega.
 
-## Decisões funcionais aprovadas
+## Regras financeiras — ratificação pendente nesta revisão
 
-O responsável confirmou nesta execução:
+O PR original e o registro anterior trataram as três regras abaixo como confirmadas. Esse registro é histórico: conforme a revisão complementar solicitada, cada regra permanece pendente de ratificação expressa do responsável pelo produto nesta revisão. A implementação existente foi preservada, sem nova habilitação ou alteração automática:
 
 - Mensalidade integral somente quando modalidade mensalista e participação estiverem vigentes no primeiro dia da competência, sem pró-rata.
 - Avulso/convidado somente para presença confirmada em partida concluída.
@@ -111,3 +111,49 @@ Questões não ativadas: backfill manual anterior ao dia/competência atuais, au
 6. Nenhuma limpeza automática, rotina financeira remota, migração remota, e-mail real, merge ou deploy é autorizado por este documento. develop/main e infraestrutura produtiva permanecem preservadas.
 
 Parecer: entrega de desenvolvimento isolado para revisão; não representa homologação hospedada, autorização de aplicação, merge, produção ou início do Incremento E.
+
+## Revisão complementar de D — 30/11/2026
+
+Estado de referência: e3f300af3d355f24f361c8e4fd25e86a760d67d6, PR #5 Draft. Esta revisão não encerra D, não inicia E e não altera migrations anteriores nem ambientes hospedados.
+
+### Ratificações de produto pendentes
+
+1. Mensalidade integral condicionada à modalidade mensalista e participação vigentes no primeiro dia da competência, sem pró-rata: PENDENTE DE RATIFICAÇÃO nesta revisão.
+2. Avulso/convidado condicionado à confirmação em partida concluída: PENDENTE DE RATIFICAÇÃO nesta revisão.
+3. Vencimento por partida informado explicitamente pelo gestor: PENDENTE DE RATIFICAÇÃO nesta revisão.
+
+O código já existente continua representando essas regras; documentar o estado pendente não altera seu comportamento. A limitação adicional de constituição manual no dia da partida e na competência corrente permanece explícita. Não há backfill, rotina automática, baixa de pagamentos ou ativação retroativa autorizada.
+
+### Comparação de vigências
+
+Ambas as estruturas exigem datas finitas, intervalo [início,fim) com fim estritamente posterior ao início, unicidade de vigência por grupo e exclusão GiST contra sobreposição. Inserção retroativa é recusada no fuso do grupo.
+
+group_pricing_policies reutiliza o trigger guard_group_configuration (B) e grants de colunas/RLS existentes; valores iniciados não são reescritos, histórico encerrado é imutável. guest_prices é privada, sem CRUD de cliente; o comando limita cadastro e encerramento futuro. Políticas futuras do modelo público têm possibilidades de edição legadas mais amplas que a API privada de convidados. Esta assimetria não foi ampliada ou removida por iniciativa própria.
+
+price delega a inserção às constraints/trigger do modelo existente. guest_price valida início finito e não retroativo antes da inserção e usa suas constraints. Ambos recusam sobreposição e permitem adjacência pelo fim exclusivo.
+
+close_guest_price exige data explícita, finita, futura e posterior ao início; recusa novo encerramento de uma política que já tem fim. close_price exige política aberta e o trigger bloqueia retroatividade/intervalos inválidos, mas NÃO exige data de fim no comando original.
+
+### Falha reproduzida e correção proposta
+
+Defeito técnico: close_price com until=null ou sem until atualiza a linha mantendo effective_until=null e retorna ID como sucesso; também cria recibo/auditoria de encerramento sem encerramento real. Isso não cria uma vigência retroativa, mas é confirmação indevida e diverge de close_guest_price.
+
+Proposta concreta em docs/proposals/member-financial-close-price.sql: exigir fim explícito, finito e estritamente futuro antes do UPDATE. Mesmo corpo/signature/owner/ACLs, mesmos locks, autorização e recibos; somente essa validação e o uso da data validada mudam. Não altera preços, obrigações, pró-rata, modalidades ou regras de geração.
+
+A proposta NÃO é migration e NÃO é integrada permanentemente à implementação. O runner a avalia apenas em transação descartável e reverte o corpo da função; verifica hash, proprietário e grants após rollback. Uma eventual integração deverá ser preparada como NOVA migration após revisão, sem editar D ou migrations anteriores. A falha permanece na implementação original até essa integração; CI de diagnóstico não significa falha resolvida no produto.
+
+### Privacidade e significado dos estados
+
+Jogadores ativos veem tarifas gerais do próprio grupo conforme a autorização/RLS preexistentes, incluindo histórico de preços compartilhados. Isso não equivale a autorização para valores individuais de terceiros. A revisão não presume nova política que esconda ou amplie tarifas gerais; restrição adicional exigiria decisão de produto e revisão de compatibilidade da Data API pública.
+
+Modalidades, obrigações e isenções individuais são limitadas à própria identidade autorizada; notas/atores administrativos, elenco de gestão, participações elegíveis de terceiros e auditoria não são expostos ao jogador. Outro grupo, convidado e inativo continuam bloqueados. A revisão inclui prova direta de RLS em group_pricing_policies e recusa das tabelas privadas, além da projeção RPC.
+
+pending significa obrigação constituída sem isenção aplicada no modelo atual, NÃO necessariamente inadimplência. Pode ter vencimento futuro. Não há operação de baixa nem estado de pagamento confirmado; isenção total não é pagamento.
+
+### Verificação e limites
+
+O executor permanece indisponível; worktree local não foi lido nem alterado. Testes por GitHub Actions em PostgreSQL descartável, sem rede/portas, usuários sintéticos e papéis SQL authenticated/anon. Não são JWT real, Data API hospedada ou SSR autenticado.
+
+A suíte complementar reproduz a falha original explicitamente como KNOWN DEFECT, testa a proposta revertida, cobre início/fim retroativo, nulo, infinito, intervalo vazio, sobreposição, adjacência e novo encerramento. Confere persistência de fins válidos, proteção por papel e fingerprint das obrigações já constituídas.
+
+O SHA/CI da revisão deve ser identificado no relatório e no PR. Não considerar as observações KNOWN DEFECT como aprovação funcional do comportamento original. D permanece aberto por ratificação e integração da correção proposta; nenhuma autorização remota, merge, deploy ou E está implícita.
