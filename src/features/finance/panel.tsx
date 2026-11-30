@@ -144,7 +144,7 @@ export function FinancePanel({
     (o) =>
       (!stateFilter || o.state === stateFilter) &&
       (!kindFilter || o.kind === kindFilter) &&
-      (!memberFilter || o.player === memberFilter) &&
+      (!memberFilter || (o.player === memberFilter || o.canonical === memberFilter)) &&
       (!competence || text(o, "competence").startsWith(competence)),
   );
   const members = items(data.members);
@@ -372,7 +372,7 @@ export function FinancePanel({
                   ? (memberNames.get(text(t, "player")) ?? "Integrante")
                   : "Sua modalidade"}{" "}
                 · {category(t.type)} · {text(t, "from")} até{" "}
-                {text(t, "until") || "sem encerramento"}
+                {text(t, "until") || "sem encerramento"} · {t.period ? "Período de participação: " + text(t,"periodStart") + " até " + (text(t,"periodEnd") || "ativo") : "Classificação legada preservada"}
               </li>
             ))}
           </ul>
@@ -495,7 +495,8 @@ export function FinancePanel({
                 Integrante
                 <select
                   className={fieldClass}
-                  value={memberFilter}
+                  aria-label="Filtrar integrante"
+                value={memberFilter}
                   onChange={(e) => setMemberFilter(e.target.value)}
                 >
                   <option value="">Todos</option>
