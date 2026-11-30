@@ -1,0 +1,69 @@
+\set ON_ERROR_STOP on
+-- Isolated claims; not real Auth/HTTP.
+begin;
+create or replace function pg_temp.ok(v boolean,label text) returns void language plpgsql as $$begin if v is distinct from true then raise exception 'FAIL: %',label;end if;raise notice 'ok - %',label;end$$;
+create or replace function pg_temp.denied(q text,wanted text,label text) returns void language plpgsql as $$declare code text;begin begin execute q;exception when others then get stacked diagnostics code=returned_sqlstate;end;if code is distinct from wanted then raise exception 'FAIL: %, wanted %, got %',label,wanted,code;end if;raise notice 'ok - %',label;end$$;
+insert into auth.users(id,email,email_confirmed_at) select ('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'finance-'||n||'@example.invalid',now() from generate_series(701,706)n;
+set session authorization authenticated;
+do $$declare n int;begin for n in 701..706 loop perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-'||lpad(n::text,12,'0'),true);perform public.ensure_my_identity('Finance synthetic '||n);end loop;end$$;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000701',true);
+select public.create_group('Finance synthetic A','finance-d-a') as ga \gset
+select id as owner from public.players where user_id='00000000-0000-4000-8000-000000000701' \gset
+select public.member_command('create_invitation',:'ga',gen_random_uuid(),jsonb_build_object('email','finance-703@example.invalid','token_hash',repeat('a',64),'delivery','manual'));
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000703',true);
+select public.member_command('accept',null,gen_random_uuid(),jsonb_build_object('kind','individual','token_hash',repeat('a',64)));
+select id as adminplayer from public.players where user_id='00000000-0000-4000-8000-000000000703' \gset
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000701',true);
+select id as am from public.group_members where group_id=:'ga' and player_id=:'adminplayer' \gset
+select public.set_member_role(:'ga',:'am','admin');
+select public.member_command('create_invitation',:'ga',gen_random_uuid(),jsonb_build_object('email','finance-704@example.invalid','token_hash',repeat('b',64),'delivery','manual'));
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000704',true);
+select public.member_command('accept',null,gen_random_uuid(),jsonb_build_object('kind','individual','token_hash',repeat('b',64)));
+select id as player from public.players where user_id='00000000-0000-4000-8000-000000000704' \gset
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000702',true);
+select public.create_group('Finance synthetic B','finance-d-b') as gb \gset
+select pg_temp.denied(format('select public.finance_command(''data'',%L)',:'ga'),'42501','other tenant cannot read finance');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000701',true);
+select (clock_timestamp() at time zone 'America/Sao_Paulo')::date as today \gset
+select public.finance_command('price',:'ga',gen_random_uuid(),jsonb_build_object('from',:'today','monthly_enabled',true,'monthly_amount_cents',8000,'due_day',31,'casual_enabled',true,'casual_amount_cents',2500)) as pol \gset
+select public.finance_command('guest_price',:'ga','40000000-0000-4000-8000-000000000001',jsonb_build_object('from',:'today','amount',3500)) as gp \gset
+select pg_temp.ok(public.finance_command('guest_price',:'ga','40000000-0000-4000-8000-000000000001',jsonb_build_object('from',:'today','amount',3500))=:'gp'::jsonb,'price request retry stable');
+select pg_temp.denied(format('select public.finance_command(''guest_price'',%L,gen_random_uuid(),%L::jsonb)',:'ga',jsonb_build_object('from',:'today','amount',-1)),'23514','negative guest price denied');
+select pg_temp.denied(format('select public.finance_command(''guest_price'',%L,gen_random_uuid(),%L::jsonb)',:'ga',jsonb_build_object('from',:'today','amount',1)),'23P01','overlapping guest price denied');
+select public.sport_command('matches',:'ga');
+insert into public.matches(group_id,title,starts_at,ends_at,capacity) values(:'ga','Finance synthetic current match',clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour',5) returning id as match \gset
+insert into public.match_attendance(group_id,match_id,player_id,status) values(:'ga',:'match',:'owner','confirmed') returning id as oa \gset
+insert into public.match_attendance(group_id,match_id,player_id,status) values(:'ga',:'match',:'player','confirmed') returning id as pa \gset
+select public.sport_command('quick',:'ga',:'match',gen_random_uuid(),'{"name":"Finance synthetic guest"}') as guest \gset
+select public.sport_command('complete',:'ga',:'match',gen_random_uuid());
+-- No policy is guessed for monthly when terms are absent.
+select pg_temp.denied(format('select public.finance_command(''issue_monthly'',%L,gen_random_uuid(),%L::jsonb)',:'ga',jsonb_build_object('player',:'owner','competence',date_trunc('month',:'today'::date)::date)),'23514','no invented monthly classification');
+select public.finance_command('issue_match',:'ga','40000000-0000-4000-8000-000000000002',jsonb_build_object('match',:'match','kind','guest','attendance',:'guest'::jsonb->>'id','due',:'today')) as charge \gset
+select pg_temp.ok(public.finance_command('issue_match',:'ga',gen_random_uuid(),jsonb_build_object('match',:'match','kind','guest','attendance',:'guest'::jsonb->>'id','due',:'today'))=:'charge'::jsonb,'new request cannot duplicate same participation obligation');
+select pg_temp.ok((select x->>'amount'='3500' from jsonb_array_elements(public.finance_command('data',:'ga')->'obligations')x where x->>'id'=:'charge'::jsonb->>'id'),'guest price independent of casual');
+select public.finance_command('issue_match',:'ga',gen_random_uuid(),jsonb_build_object('match',:'match','kind','casual','attendance',:'pa','due',:'today')) as pc \gset
+select pg_temp.ok((select x->>'amount'='2500' from jsonb_array_elements(public.finance_command('data',:'ga')->'obligations')x where x->>'id'=:'pc'::jsonb->>'id'),'casual uses original explicit member price');
+select pg_temp.denied(format('select public.finance_command(''issue_match'',%L,gen_random_uuid(),%L::jsonb)',:'gb',jsonb_build_object('match',:'match','kind','guest','attendance',:'guest'::jsonb->>'id','due',:'today')),'42501','match group manipulation denied');
+select pg_temp.denied(format('select public.finance_command(''issue_match'',%L,gen_random_uuid(),%L::jsonb)',:'ga',jsonb_build_object('match',:'match','kind','guest','attendance',:'pa','due',:'today')),'42501','attendance source manipulation denied');
+select public.finance_command('exempt_period',:'ga',gen_random_uuid(),jsonb_build_object('player',:'player','kind','casual','starts',clock_timestamp()+interval '1 hour','note','Future total exemption')) as ex \gset
+select public.finance_command('revoke_exemption',:'ga',gen_random_uuid(),jsonb_build_object('id',:'ex'::jsonb->>'id'));
+select pg_temp.ok((select x->>'revoked' is not null from jsonb_array_elements(public.finance_command('data',:'ga')->'exemptions')x where x->>'id'=:'ex'::jsonb->>'id'),'future exemption can be revoked before it starts');
+select public.finance_command('waive',:'ga',gen_random_uuid(),jsonb_build_object('id',:'charge'::jsonb->>'id','note','Total individual waiver'));
+select pg_temp.ok((select x->>'state'='exempt' and x->>'amount'='3500' from jsonb_array_elements(public.finance_command('data',:'ga')->'obligations')x where x->>'id'=:'charge'::jsonb->>'id'),'total exemption preserves original value and is not payment');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000703',true);
+select pg_temp.denied(format('select public.finance_command(''guest_price'',%L,gen_random_uuid(),%L::jsonb)',:'ga',jsonb_build_object('from',:'today'::date+1,'amount',500)),'42501','admin cannot set prices');
+select public.finance_command('waive',:'ga',gen_random_uuid(),jsonb_build_object('id',:'pc'::jsonb->>'id'));
+select pg_temp.ok((select x->>'state'='exempt' from jsonb_array_elements(public.finance_command('data',:'ga')->'obligations')x where x->>'id'=:'pc'::jsonb->>'id'),'admin can grant total exemption');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000704',true);
+select pg_temp.ok(jsonb_array_length(public.finance_command('data',:'ga')->'obligations')=1,'player sees only own obligation');
+select pg_temp.ok(jsonb_array_length(public.finance_command('data',:'ga')->'audit')=0 and jsonb_array_length(public.finance_command('data',:'ga')->'members')=0,'player does not see administrative lists');
+select pg_temp.denied(format('select public.finance_command(''waive'',%L,gen_random_uuid(),%L::jsonb)',:'ga',jsonb_build_object('id',:'pc'::jsonb->>'id')),'42501','player cannot waive');
+select pg_temp.denied('select * from private.financial_obligations','42501','private finance direct query denied');
+select pg_temp.denied(format('select public.finance_command(''pay'',%L)',:'ga'),'22023','no payment operation');
+set session authorization anon;
+select pg_temp.denied(format('select public.finance_command(''data'',%L)',:'ga'),'42501','anonymous execution denied');
+reset session authorization;
+select pg_temp.ok((select count(*)=2 from private.financial_obligations where group_id=:'ga'),'denied writes do not change obligations');
+select pg_temp.ok((select count(*)=1 from public.group_members where group_id=:'ga' and role='owner' and status='active'),'owner preserved');
+select pg_temp.ok(not has_schema_privilege('app_executor','auth','USAGE') and not has_table_privilege('app_executor','auth.users','SELECT'),'no new Auth grants');
+rollback;
