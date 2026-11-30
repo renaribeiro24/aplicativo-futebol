@@ -6,6 +6,7 @@ on:
       - feat/members-foundation
       - feat/members-management
       - feat/members-guests-history
+      - feat/members-financial
 permissions:
   contents: read
 jobs:
@@ -21,6 +22,10 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
+      - name: Prepare D migration filename using installed CLI
+        run: |
+          npx --no-install supabase migration new --help
+          npx --no-install supabase migration new member_financial
       - name: Database-first isolated review
         run: npm run db:test
       - name: Dependency inventory
