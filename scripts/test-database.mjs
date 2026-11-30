@@ -1,3 +1,4 @@
+import {runSportConcurrency} from "./sport-concurrency.mjs";
 import { membershipSeed } from "./stage0042-http-guards.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -1284,11 +1285,27 @@ try {
   }
   if(sportMigration){
    const c=readFileSync(path.join(root,"supabase/migrations",sportMigration),"utf8");
+   const fingerprint=()=>sql("select md5(jsonb_build_object('players',(select jsonb_agg(to_jsonb(x) order by id) from public.players x),'members',(select jsonb_agg(to_jsonb(x) order by id) from public.group_members x),'matches',(select jsonb_agg(to_jsonb(x) order by id) from public.matches x),'attendance',(select jsonb_agg(to_jsonb(x) order by id) from public.match_attendance x))::text);").stdout.trim();
+   const oldRequest=randomUUID();
+   sql("begin;set session authorization authenticated;select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);select public.create_group('Synthetic legacy compatibility','sport-legacy-compat');commit;");
+   const oldGroup=sql("select id from public.groups where slug='sport-legacy-compat';").stdout.trim();
+   const replayOld="begin;set session authorization authenticated;select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);select public.add_guest_once('"+oldRequest+"','"+oldGroup+"','Preserved legacy C',null,null);commit;";
+   sql(replayOld);
+   const beforeC=fingerprint();
+   const priorGuest=sql("select md5(pg_get_functiondef('private.add_guest_impl(uuid,text,text)'::regprocedure));").stdout.trim();
    const failed=docker(sqlArgs,"begin;"+c+";select 1/0;commit;",true);
    if(failed.status===0||sql("select to_regclass('private.occasional_attendance') is null;").stdout.trim()!=="t")throw Error("C DDL rollback failed");
+   if(fingerprint()!==beforeC||sql("select md5(pg_get_functiondef('private.add_guest_impl(uuid,text,text)'::regprocedure));").stdout.trim()!==priorGuest)throw Error("C rollback changed legacy contract");
    sql("begin;"+c+";commit;");
+   if(fingerprint()!==beforeC)throw Error("C migration changed legacy rows");
+   sql(replayOld);
+   if(fingerprint()!==beforeC)throw Error("Legacy C receipt replay changed historical rows");
+   console.log("SPORT C legacy receipt replay preserved, new legacy creation denied separately");
+
+   console.log("SPORT C legacy rows and transactional rollback PASS");
    const checked=sql(readFileSync(path.join(root,"tests/database/member-guests-history.sql"),"utf8"));
    console.log("SPORT C with L OK: "+(checked.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions; NOT JWT evidence");
+   await runSportConcurrency({sql,sqlAsync,sleep,randomUUID});
    const require=createRequire(import.meta.url);const native=path.join(path.dirname(require.resolve("@supabase/cli-linux-x64/package.json")),"bin","supabase");
    docker(["cp",native,container+":/tmp/supabase"]);
    const generated=docker(["exec","-e","DO_NOT_TRACK=1",container,"timeout","45","/tmp/supabase","gen","types","--db-url","postgresql://postgres@127.0.0.1:5432/postgres?sslmode=disable","--schema","public"]);
