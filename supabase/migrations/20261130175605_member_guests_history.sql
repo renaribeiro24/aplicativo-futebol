@@ -85,7 +85,7 @@ create function private.sport_totals(g uuid) returns jsonb language sql stable s
 $$;
 
 create function private.sport_command_impl(op text,g uuid,m uuid,req uuid,payload jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
-declare u uuid:=private.auth_user_id();me uuid;manager boolean;role text;game public.matches%rowtype;
+declare u uuid:=private.auth_user_id();me uuid;manager boolean;actor_role text;game public.matches%rowtype;
  inv private.sport_invitations%rowtype;rc private.sport_receipts%rowtype;h bytea;pid uuid;dest uuid;rid uuid;eid uuid;v int;oldlink uuid;note text;result jsonb;
 begin
  if u is null then raise exception 'Authentication required' using errcode='42501';end if;
@@ -109,8 +109,8 @@ begin
   if not found then raise exception 'Match unavailable' using errcode='42501';end if;end if;
  perform 1 from public.groups where id=g and deleted_at is null for update;
  if not found then raise exception 'Group unavailable' using errcode='42501';end if;
- role:=private.group_role(g);manager:=coalesce(role in ('owner','admin'),false);
- if op not in ('accept','decline') and (role is null or role not in ('owner','admin','player')) then raise exception 'Group unavailable' using errcode='42501';end if;
+ actor_role:=private.group_role(g);manager:=coalesce(actor_role in ('owner','admin'),false);
+ if op not in ('accept','decline') and (actor_role is null or actor_role not in ('owner','admin','player')) then raise exception 'Group unavailable' using errcode='42501';end if;
  if op not in ('accept','decline','matches','data') and not manager then raise exception 'Manager required' using errcode='42501';end if;
  if op='matches' then return jsonb_build_object('manager',manager,'matches',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'title',title,'starts',starts_at,'status',status) order by starts_at desc),'[]'::jsonb) from public.matches where group_id=g and deleted_at is null));end if;
  if op='history' then return jsonb_build_object('stats',private.sport_totals(g),'guests',(select coalesce(jsonb_agg(jsonb_build_object('player',p.id,'name',p.name,'link',l.id,'targetName',t.name,'history',(select coalesce(jsonb_agg(jsonb_build_object('id',x.id,'targetName',xp.name,'at',x.created_at,'until',x.ended_at,'note',x.note,'actor',a.name) order by x.created_at desc),'[]'::jsonb) from private.sport_identity_links x join public.players xp on xp.id=x.target left join public.players a on a.user_id=x.actor where x.group_id=g and x.source=p.id)) order by p.name),'[]'::jsonb)
@@ -139,14 +139,14 @@ begin
   rid:=private.sport_seat(g,m,pid,u);result:=jsonb_build_object('id',rid,'player',pid);
  elsif op='invite' then
   select p.id into dest from private.sport_codes c join public.players p on p.id=c.player_id where c.code=(payload->>'code')::uuid and p.deleted_at is null and p.user_id is not null;
-  if dest is null or exists(select 1 from public.group_members where group_id=g and player_id=dest and role<>'guest') then raise exception 'Use permanent member flow or check account code' using errcode='42501';end if;
+  if dest is null or exists(select 1 from public.group_members gm where gm.group_id=g and gm.player_id=dest and gm.role<>'guest') then raise exception 'Use permanent member flow or check account code' using errcode='42501';end if;
   if game.status<>'scheduled' then raise exception 'Match unavailable' using errcode='23514';end if;
   if private.sport_present(g,m,dest) then raise exception 'Already participating' using errcode='23505';end if;
   insert into private.sport_invitations(group_id,match_id,target,actor) values(g,m,dest,u) returning id into rid;result:=jsonb_build_object('id',rid,'state','pending');
  elsif op in ('accept','decline') then
   select * into inv from private.sport_invitations where id=inv.id and target=me for update;
   if inv.state<>'pending' then raise exception 'Invitation processed' using errcode='P4090';end if;
-  if exists(select 1 from public.group_members where group_id=g and player_id=me and role<>'guest') then raise exception 'Use permanent member flow' using errcode='42501';end if;
+  if exists(select 1 from public.group_members gm where gm.group_id=g and gm.player_id=me and gm.role<>'guest') then raise exception 'Use permanent member flow' using errcode='42501';end if;
   if op='accept' then rid:=private.sport_seat(g,m,me,u);update private.sport_invitations set state='accepted',attendance_id=rid where id=inv.id;
   else rid:=inv.id;update private.sport_invitations set state='declined' where id=inv.id;end if;
   result:=jsonb_build_object('state',case when op='accept' then 'accepted' else 'declined' end);
