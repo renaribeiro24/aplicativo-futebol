@@ -144,7 +144,9 @@ export function FinancePanel({
     (o) =>
       (!stateFilter || o.state === stateFilter) &&
       (!kindFilter || o.kind === kindFilter) &&
-      (!memberFilter || (o.player === memberFilter || o.canonical === memberFilter)) &&
+      (!memberFilter ||
+        o.player === memberFilter ||
+        o.canonical === memberFilter) &&
       (!competence || text(o, "competence").startsWith(competence)),
   );
   const members = items(data.members);
@@ -177,7 +179,9 @@ export function FinancePanel({
       {owner && (
         <Card>
           <CardHeader>
-            <CardTitle><h2>Valores e vigências</h2></CardTitle>
+            <CardTitle>
+              <h2>Valores e vigências</h2>
+            </CardTitle>
             <CardDescription>
               Preços existentes não são substituídos automaticamente. Encerre a
               vigência em operação independente antes de criar uma versão que
@@ -258,7 +262,9 @@ export function FinancePanel({
       )}
       <Card>
         <CardHeader>
-          <CardTitle><h2>Histórico de preços</h2></CardTitle>
+          <CardTitle>
+            <h2>Histórico de preços</h2>
+          </CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2">
           <div>
@@ -346,7 +352,9 @@ export function FinancePanel({
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle><h2>Modalidades e períodos</h2></CardTitle>
+          <CardTitle>
+            <h2>Modalidades e períodos</h2>
+          </CardTitle>
           <CardDescription>
             Modalidade independe do papel administrativo. Novas admissões e
             retornos começam como Avulso. Alterações são futuras e preservam
@@ -372,7 +380,13 @@ export function FinancePanel({
                   ? (memberNames.get(text(t, "player")) ?? "Integrante")
                   : "Sua modalidade"}{" "}
                 · {category(t.type)} · {text(t, "from")} até{" "}
-                {text(t, "until") || "sem encerramento"} · {t.period ? "Período de participação: " + text(t,"periodStart") + " até " + (text(t,"periodEnd") || "ativo") : "Classificação legada preservada"}
+                {text(t, "until") || "sem encerramento"} ·{" "}
+                {t.period
+                  ? "Período de participação: " +
+                    text(t, "periodStart") +
+                    " até " +
+                    (text(t, "periodEnd") || "ativo")
+                  : "Classificação legada preservada"}
               </li>
             ))}
           </ul>
@@ -381,7 +395,9 @@ export function FinancePanel({
       {manager && (
         <Card>
           <CardHeader>
-            <CardTitle><h2>Constituir obrigações</h2></CardTitle>
+            <CardTitle>
+              <h2>Constituir obrigações</h2>
+            </CardTitle>
             <CardDescription>
               Operações manuais, sem geração retroativa automática. Mensalidade
               integral exige modalidade e participação no primeiro dia da
@@ -416,9 +432,7 @@ export function FinancePanel({
                 required
               />
             </Form>
-            <h2 className="font-semibold">
-              Participações para conferência
-            </h2>
+            <h2 className="font-semibold">Participações para conferência</h2>
             <p className="text-sm text-muted-foreground">
               O servidor revalida modalidade, vigência, participação e preço
               antes de gravar. Não há débito por falta de configuração.
@@ -456,7 +470,9 @@ export function FinancePanel({
       )}
       <Card>
         <CardHeader>
-          <CardTitle><h2>Obrigações e situação</h2></CardTitle>
+          <CardTitle>
+            <h2>Obrigações e situação</h2>
+          </CardTitle>
           <CardDescription>
             Pendente indica obrigação constituída; isenta indica dispensa total,
             nunca pagamento. Valores originais são preservados.
@@ -496,7 +512,7 @@ export function FinancePanel({
                 <select
                   className={fieldClass}
                   aria-label="Filtrar integrante"
-                value={memberFilter}
+                  value={memberFilter}
                   onChange={(e) => setMemberFilter(e.target.value)}
                 >
                   <option value="">Todos</option>
@@ -558,7 +574,9 @@ export function FinancePanel({
       {manager && (
         <Card>
           <CardHeader>
-            <CardTitle><h2>Isenções por período</h2></CardTitle>
+            <CardTitle>
+              <h2>Isenções por período</h2>
+            </CardTitle>
             <CardDescription>
               Somente totais, para fatos futuros. Modalidades de integrantes
               ficam vinculadas ao período de participação; retorno não restaura
@@ -612,7 +630,9 @@ export function FinancePanel({
       )}
       <Card>
         <CardHeader>
-          <CardTitle><h2>Histórico de isenções</h2></CardTitle>
+          <CardTitle>
+            <h2>Histórico de isenções</h2>
+          </CardTitle>
         </CardHeader>
         <CardContent>
           {items(data.exemptions).length === 0 && (
@@ -655,7 +675,9 @@ export function FinancePanel({
       {manager && (
         <Card>
           <CardHeader>
-            <CardTitle><h2>Auditoria financeira recente</h2></CardTitle>
+            <CardTitle>
+              <h2>Auditoria financeira recente</h2>
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <ul className="divide-y">

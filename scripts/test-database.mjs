@@ -133,14 +133,17 @@ try {
   const sportMigration = migrations.find((name) =>
     name.endsWith("_member_guests_history.sql"),
   );
-  const financialMigration = migrations.find((name) => name.endsWith("_member_financial.sql"));
+  const financialMigration = migrations.find((name) =>
+    name.endsWith("_member_financial.sql"),
+  );
   // Apply legacy contract regressions before checking intentionally changed contracts.
   // Apply every migration in order; the new rule preserves unconfigured groups.
   for (const name of migrations) {
     if (
       name === memberMigration ||
       name === managementMigration ||
-      name === sportMigration || name === financialMigration
+      name === sportMigration ||
+      name === financialMigration
     )
       continue;
     if (memberMigration && name === primaryMigration) {
@@ -210,10 +213,28 @@ try {
         );
       }
       if (financialMigration && sportMigration && managementMigration) {
-        const sources = [memberMigration,managementMigration,sportMigration,financialMigration].map(n=>readFileSync(path.join(root,"supabase/migrations",n),"utf8"));
-        const tests = readFileSync(path.join(root,"tests/database/member-financial.sql"),"utf8").replace("\nbegin;","\n").replace(/\nrollback;\s*$/,"\n");
-        const tested = sql("begin;"+sources.join(";")+";"+tests+";rollback;");
-        console.log("FINANCE D without L PASS: "+(tested.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions; isolated claims only");
+        const sources = [
+          memberMigration,
+          managementMigration,
+          sportMigration,
+          financialMigration,
+        ].map((n) =>
+          readFileSync(path.join(root, "supabase/migrations", n), "utf8"),
+        );
+        const tests = readFileSync(
+          path.join(root, "tests/database/member-financial.sql"),
+          "utf8",
+        )
+          .replace("\nbegin;", "\n")
+          .replace(/\nrollback;\s*$/, "\n");
+        const tested = sql(
+          "begin;" + sources.join(";") + ";" + tests + ";rollback;",
+        );
+        console.log(
+          "FINANCE D without L PASS: " +
+            (tested.stderr.match(/NOTICE:\s+ok -/g) ?? []).length +
+            " assertions; isolated claims only",
+        );
       }
       if (
         sql(
@@ -1410,29 +1431,96 @@ try {
     );
   }
   if (financialMigration) {
-    const migration = readFileSync(path.join(root,"supabase/migrations",financialMigration),"utf8");
-    const fingerprint=()=>sql("select md5(jsonb_build_object('groups',(select jsonb_agg(to_jsonb(x) order by id) from public.groups x),'players',(select jsonb_agg(to_jsonb(x) order by id) from public.players x),'members',(select jsonb_agg(to_jsonb(x) order by id) from public.group_members x),'terms',(select jsonb_agg(to_jsonb(x) order by id) from public.member_billing_terms x),'prices',(select jsonb_agg(to_jsonb(x) order by id) from public.group_pricing_policies x),'attendance',(select jsonb_agg(to_jsonb(x) order by id) from public.match_attendance x),'guests',(select jsonb_agg(to_jsonb(x) order by id) from private.occasional_attendance x))::text);").stdout.trim();
-    const prior=fingerprint();
-    const failed = docker(sqlArgs,"begin;"+migration+";select 1/0;commit;",true);
-    if(failed.status===0||sql("select to_regclass('private.financial_obligations') is null;").stdout.trim()!=="t")throw Error("D transactional DDL rollback failed");
-    if(fingerprint()!==prior)throw Error("D rollback modified existing rows");
-    sql("begin;"+migration+";commit;");
-    if(fingerprint()!==prior||sql("select count(*)=0 from private.financial_obligations;").stdout.trim()!=="t")throw Error("D migration rewrote data or seeded obligations");
-    console.log("FINANCE D preservation PASS: existing rows identical and no seeded obligations");
-    const checked = sql(readFileSync(path.join(root,"tests/database/member-financial.sql"),"utf8"));
-    console.log("FINANCE D with L PASS: "+(checked.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions; isolated claims only");
-    await runFinanceConcurrency({sql,sqlAsync,sleep,randomUUID});
-    runMonthlySnapshot({docker,sql,sqlArgs,container,randomUUID});
-    for(const file of ["member-management.sql","member-guests-history.sql"]){
-      const checkedAgain=sql(readFileSync(path.join(root,"tests/database",file),"utf8").replace(/repeat\('([a-f0-9])',64\)/g,(_match,c)=>"repeat('d"+c+"',32)"));
-      console.log("FINANCE D regression "+file+" PASS: "+(checkedAgain.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions");
+    const migration = readFileSync(
+      path.join(root, "supabase/migrations", financialMigration),
+      "utf8",
+    );
+    const fingerprint = () =>
+      sql(
+        "select md5(jsonb_build_object('groups',(select jsonb_agg(to_jsonb(x) order by id) from public.groups x),'players',(select jsonb_agg(to_jsonb(x) order by id) from public.players x),'members',(select jsonb_agg(to_jsonb(x) order by id) from public.group_members x),'terms',(select jsonb_agg(to_jsonb(x) order by id) from public.member_billing_terms x),'prices',(select jsonb_agg(to_jsonb(x) order by id) from public.group_pricing_policies x),'attendance',(select jsonb_agg(to_jsonb(x) order by id) from public.match_attendance x),'guests',(select jsonb_agg(to_jsonb(x) order by id) from private.occasional_attendance x))::text);",
+      ).stdout.trim();
+    const prior = fingerprint();
+    const failed = docker(
+      sqlArgs,
+      "begin;" + migration + ";select 1/0;commit;",
+      true,
+    );
+    if (
+      failed.status === 0 ||
+      sql(
+        "select to_regclass('private.financial_obligations') is null;",
+      ).stdout.trim() !== "t"
+    )
+      throw Error("D transactional DDL rollback failed");
+    if (fingerprint() !== prior)
+      throw Error("D rollback modified existing rows");
+    sql("begin;" + migration + ";commit;");
+    if (
+      fingerprint() !== prior ||
+      sql(
+        "select count(*)=0 from private.financial_obligations;",
+      ).stdout.trim() !== "t"
+    )
+      throw Error("D migration rewrote data or seeded obligations");
+    console.log(
+      "FINANCE D preservation PASS: existing rows identical and no seeded obligations",
+    );
+    const checked = sql(
+      readFileSync(
+        path.join(root, "tests/database/member-financial.sql"),
+        "utf8",
+      ),
+    );
+    console.log(
+      "FINANCE D with L PASS: " +
+        (checked.stderr.match(/NOTICE:\s+ok -/g) ?? []).length +
+        " assertions; isolated claims only",
+    );
+    await runFinanceConcurrency({ sql, sqlAsync, sleep, randomUUID });
+    runMonthlySnapshot({ docker, sql, sqlArgs, container, randomUUID });
+    for (const file of ["member-management.sql", "member-guests-history.sql"]) {
+      const checkedAgain = sql(
+        readFileSync(path.join(root, "tests/database", file), "utf8").replace(
+          /repeat\('([a-f0-9])',64\)/g,
+          (_match, c) => "repeat('d" + c + "',32)",
+        ),
+      );
+      console.log(
+        "FINANCE D regression " +
+          file +
+          " PASS: " +
+          (checkedAgain.stderr.match(/NOTICE:\s+ok -/g) ?? []).length +
+          " assertions",
+      );
     }
     const require = createRequire(import.meta.url);
-    const native=path.join(path.dirname(require.resolve("@supabase/cli-linux-x64/package.json")),"bin","supabase");
-    docker(["cp",native,container+":/tmp/supabase"]);
-    const generated=docker(["exec","-e","DO_NOT_TRACK=1",container,"timeout","45","/tmp/supabase","gen","types","--db-url","postgresql://postgres@127.0.0.1:5432/postgres?sslmode=disable","--schema","public"]);
-    if(!generated.stdout.includes('"finance_command"'))throw Error("D official types missing");
-    console.log("GENERATED_FINANCE_TYPES "+JSON.stringify({content:generated.stdout}));
+    const native = path.join(
+      path.dirname(require.resolve("@supabase/cli-linux-x64/package.json")),
+      "bin",
+      "supabase",
+    );
+    docker(["cp", native, container + ":/tmp/supabase"]);
+    const generated = docker([
+      "exec",
+      "-e",
+      "DO_NOT_TRACK=1",
+      container,
+      "timeout",
+      "45",
+      "/tmp/supabase",
+      "gen",
+      "types",
+      "--db-url",
+      "postgresql://postgres@127.0.0.1:5432/postgres?sslmode=disable",
+      "--schema",
+      "public",
+    ]);
+    if (!generated.stdout.includes('"finance_command"'))
+      throw Error("D official types missing");
+    console.log(
+      "GENERATED_FINANCE_TYPES " +
+        JSON.stringify({ content: generated.stdout }),
+    );
   }
 } finally {
   docker(["rm", "--force", "--volumes", container], undefined, true);

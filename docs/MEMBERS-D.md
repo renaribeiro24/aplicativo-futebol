@@ -59,7 +59,7 @@ Isenções por período abrangem somente fatos futuros e ficam vinculadas ao per
 
 Revogação encerra efeitos futuros da concessão; aplicações já registradas permanecem isentas. Isenta e pendente são estados distintos; não existe operação de baixa de pagamento. Inativação bloqueia nova constituição recorrente/futura para o integrante, preservando obrigações anteriores.
 
-Políticas são encerradas em operação independente e depois cadastradas com nova vigência. Não há substituição automática. Modalidades continuam sendo alteradas em Integrantes pelo comando transacional de B, com início futuro e histórico preservado.
+Políticas são encerradas em operação independente e depois cadastradas com nova vigência. Não há substituição automática. Modalidades continuam sendo alteradas em Integrantes pelo comando transacional de B, com início futuro e histórico preservado. A fonte mensal primeiro seleciona a classificação prioritária do período e só depois verifica se é mensal; não pode recuperar uma modalidade mensal legada por ter ignorado a atual Avulso. A interface diferencia períodos de participação e registros legados, e o filtro administrativo inclui o histórico associado sem duplicar obrigações.
 
 ## D3 — Interface
 
@@ -74,7 +74,7 @@ Tipos em src/types/database.finance.types.ts foram gerados oficialmente pela CLI
 
 ## Evidências de verificação
 
-Referência de código/visual: [46492571008](https://github.com/renaribeiro24/aplicativo-futebol/actions/runs/46492571008), commit e5416c8cc398f6cab5d6304b4aa9752b50c20fdc, SUCCESS. A revisão final acrescenta a prova mensal por snapshot e repete o workflow no SHA entregue; o PR identifica essa execução. Não atribuir a um novo commit os resultados históricos.
+Referência de código/visual/snapshot: [46494510446](https://github.com/renaribeiro24/aplicativo-futebol/actions/runs/46494510446), commit 0a2f0f28558ffb1d1f38d913289d645fc30b83aa, SUCCESS. A revisão final de formatação/documentação repete o workflow no SHA entregue; o PR identifica essa execução. Não atribuir a um novo commit os resultados históricos.
 
 - 37 verificações SQL de D sem L e 37 com L, usando papéis PostgreSQL authenticated/anon e claims sintéticas.
 - Cinco cenários concorrentes: obrigação por participação, isenção individual, vigências de preço, retry de concessão e gestor rebaixado durante espera.
@@ -87,7 +87,7 @@ Referência de código/visual: [46492571008](https://github.com/renaribeiro24/ap
 - Interface D: quatro combinações (desktop/celular, claro/escuro), cinco cenas cada (owner/admin/player/vazio/preparação), total 20 PASS na referência. Verificados filtros, controles por perfil, ausência de dados de outros integrantes na cena player, overflow, erros de página e requisições inesperadas.
 - Capturas e report.json com GITHUB_SHA no artefato isolated-finance-d-ui. A demonstração não comprova persistência autenticada; submissões são bloqueadas e somente GET local é permitido.
 
-O cenário mensal adicional restaura os dados exclusivamente sintéticos do runner em outra base descartável: pré-DDL, dados de teste com participação anterior ao mês, pós-DDL com todas as constraints/triggers/ACLs/ownership. Só então testa a API SQL autenticada, competência única, consulta própria, valor original, clamp, recusa retroativa e imutabilidade. Não desabilita guards do produto, não expõe data de teste na API e não modifica a base de origem. O resultado deve constar no CI final.
+O cenário mensal adicional restaura os dados exclusivamente sintéticos do runner em outra base descartável: pré-DDL, dados de teste com participação anterior ao mês, pós-DDL com todas as constraints/triggers/ACLs/ownership. Só então testa a API SQL autenticada, competência única, consulta própria, valor original, clamp, recusa retroativa e imutabilidade. Não desabilita guards do produto, não expõe data de teste na API e não modifica a base de origem. A prova passou na execução de referência e é repetida no CI final. Também confirma que uma classificação legada mensal não substitui uma classificação Avulso explícita do período atual.
 
 Ambiente de referência: PostgreSQL 17.6 pinado por digest, Node 24.22.3, npm 11.19.1, Next 16.4.6, Playwright 1.62.1 temporário. Nenhuma dependência da aplicação adicionada/atualizada por D.
 
