@@ -21,8 +21,6 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
-      - name: Prepare CLI-named C migration
-        run: node scripts/prepare-sport-migration.mjs
       - name: Database-first isolated review
         run: npm run db:test
       - name: Dependency inventory

@@ -134,7 +134,7 @@ begin
   pid:=(payload->>'player')::uuid;
   if pid is null then
    if char_length(btrim(coalesce(payload->>'name',''))) not between 1 and 100 then raise exception 'Name required' using errcode='23514';end if;
-   insert into public.players(origin_group_id,name,created_by) values(g,btrim(payload->>'name'),u) returning id into pid;
+   insert into public.players(user_id,origin_group_id,name,created_by) values(null,g,btrim(payload->>'name'),u) returning id into pid;
   elsif not exists(select 1 from public.players where id=pid and origin_group_id=g and user_id is null and deleted_at is null) then raise exception 'Guest unavailable' using errcode='42501';end if;
   rid:=private.sport_seat(g,m,pid,u);result:=jsonb_build_object('id',rid,'player',pid);
  elsif op='invite' then
