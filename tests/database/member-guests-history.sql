@@ -46,14 +46,21 @@ select pg_temp.denied('select * from private.sport_revisions','42501','direct ev
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000501',true);
 insert into public.match_attendance(group_id,match_id,player_id,status) select :'ga',:'ma',id,'confirmed' from public.players where user_id='00000000-0000-4000-8000-000000000501';
 select pg_temp.denied(format('update public.matches set capacity=2 where id=%L',:'ma'),'23514','capacity includes permanent and occasional');
-select public.sport_command('quick',:'ga',:'mc',gen_random_uuid(),'{"name":"One seat guest"}');
+select public.sport_command('quick',:'ga',:'mc',gen_random_uuid(),'{"name":"One seat guest"}') as one_seat \gset
 select pg_temp.denied(format('insert into public.match_attendance(group_id,match_id,player_id,status) select %L,%L,id,''confirmed'' from public.players where user_id=''00000000-0000-4000-8000-000000000501''',:'ga',:'mc'),'23514','permanent attendance cannot exceed guest seat');
+select public.sport_command('cancel',:'ga',:'mc',gen_random_uuid(),jsonb_build_object('id',:'one_seat'::jsonb->>'id','note','Synthetic correction'));
+insert into public.match_attendance(group_id,match_id,player_id,status) select :'ga',:'mc',id,'confirmed' from public.players where user_id='00000000-0000-4000-8000-000000000501';
+select pg_temp.denied(format('select public.sport_command(''restore'',%L,%L,gen_random_uuid(),%L::jsonb)',:'ga',:'mc',jsonb_build_object('id',:'one_seat'::jsonb->>'id','note','Synthetic restore')),'23514','restoration respects shared capacity');
+update public.match_attendance set status='cancelled' where match_id=:'mc';
+select public.sport_command('restore',:'ga',:'mc',gen_random_uuid(),jsonb_build_object('id',:'one_seat'::jsonb->>'id','note','Restore mistaken cancellation'));
+select pg_temp.ok((select x->>'status'='confirmed' from jsonb_array_elements(public.sport_command('data',:'ga',:'mc')->'participants') x where x->>'id'=:'one_seat'::jsonb->>'id'),'restoration reuses original participation');
 select public.sport_command('complete',:'ga',:'ma',gen_random_uuid());
 select public.sport_command('complete',:'ga',:'mb',gen_random_uuid());
 select public.sport_command('event',:'ga',:'ma','30000000-0000-4000-8000-000000000002',jsonb_build_object('player',:'guest','kind','goal','note','Synthetic goal')) as ev \gset
 select pg_temp.ok(public.sport_command('event',:'ga',:'ma','30000000-0000-4000-8000-000000000002',jsonb_build_object('player',:'guest','kind','goal','note','Synthetic goal'))=:'ev'::jsonb,'goal retry stored once');
 select public.sport_command('event',:'ga',:'ma',gen_random_uuid(),jsonb_build_object('player',:'guest','kind','assist','note','Synthetic assist'));
 select pg_temp.ok((select (x->>'games')::int=2 and (x->>'goals')::int=1 and (x->>'assists')::int=1 from jsonb_array_elements(public.sport_command('history',:'ga')->'stats') x where x->>'player'=:'guest'),'completed games and real registered events aggregate');
+select pg_temp.denied(format('select public.sport_command(''cancel'',%L,%L,gen_random_uuid(),%L::jsonb)',:'ga',:'ma',jsonb_build_object('id',:'participation','note','Cannot hide goals')),'23514','events must be corrected before participation cancellation');
 select public.sport_command('correct',:'ga',:'ma',gen_random_uuid(),jsonb_build_object('id',:'ev'::jsonb->>'id','version',1,'player',:'guest','kind','goal','valid',false,'note','Synthetic correction'));
 select pg_temp.denied(format('select public.sport_command(''correct'',%L,%L,gen_random_uuid(),%L::jsonb)',:'ga',:'ma',jsonb_build_object('id',:'ev'::jsonb->>'id','version',1,'player',:'guest','kind','goal','valid',true,'note','Stale correction')),'P4090','stale correction rejected');
 select pg_temp.ok((select (x->>'goals')::int=0 from jsonb_array_elements(public.sport_command('history',:'ga')->'stats') x where x->>'player'=:'guest'),'void does not count as goal');
@@ -72,6 +79,8 @@ select pg_temp.ok(not (public.sport_command('data',:'ga',:'ma') ? 'events'),'ord
 select pg_temp.denied(format('select public.sport_command(''event'',%L,%L,gen_random_uuid(),%L::jsonb)',:'ga',:'ma',jsonb_build_object('player',:'guest','kind','goal','note','Denied')),'42501','ordinary player cannot write events');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000501',true);
 select pg_temp.ok((select (x->>'games')::int=2 and (x->>'assists')::int=1 from jsonb_array_elements(public.sport_command('history',:'ga')->'stats') x where x->>'name'='Sport synthetic 505'),'later membership preserves consolidated guest history');
+update public.matches set status='cancelled' where id=:'ma';
+select pg_temp.ok((select (x->>'games')::int=1 and (x->>'assists')::int=0 from jsonb_array_elements(public.sport_command('history',:'ga')->'stats') x where x->>'name'='Sport synthetic 505'),'cancelled match excluded without deleting events');
 select pg_temp.denied(format('select public.add_guest(%L,''legacy'',null)',:'ga'),'42501','new legacy permanent guest creation rejected');
 reset session authorization;
 select pg_temp.ok((select count(*)=2 from private.sport_revisions where event_id=(:'ev'::jsonb->>'id')::uuid),'original revisions retained');

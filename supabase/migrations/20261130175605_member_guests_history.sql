@@ -28,7 +28,7 @@ create table private.sport_identity_links(
  source uuid not null references public.players(id) on delete restrict,target uuid not null references public.players(id) on delete restrict,
  actor uuid not null references auth.users(id) on delete restrict,note text not null check(char_length(btrim(note)) between 1 and 500),
  created_at timestamptz not null default clock_timestamp(),ended_at timestamptz,ended_by uuid references auth.users(id) on delete restrict,
- check(source<>target),check((ended_at is null)=(ended_by is null))
+ check(source<>target),check((ended_at is null)=(ended_by is null)),check(ended_at is null or ended_at>=created_at)
 );
 create unique index sport_one_link on private.sport_identity_links(group_id,source) where ended_at is null;
 create index sport_link_target on private.sport_identity_links(target);
@@ -50,8 +50,10 @@ create table private.sport_revisions(
 create index sport_revisions_scope on private.sport_revisions(group_id,match_id);
 create index sport_revisions_player on private.sport_revisions(player_id);
 create index sport_revisions_actor on private.sport_revisions(actor);
+create index sport_revision_latest on private.sport_revisions(group_id,event_id,version desc) include(player_id,kind,valid);
 create table private.sport_receipts(actor uuid not null references auth.users(id) on delete restrict,request uuid not null,input_hash bytea not null,result jsonb not null,primary key(actor,request));
 create table private.sport_audit(id uuid primary key default gen_random_uuid(),group_id uuid not null references public.groups(id) on delete restrict,match_id uuid,actor uuid not null references auth.users(id) on delete restrict,operation text not null,target uuid,note text,at timestamptz not null default clock_timestamp());
+alter table private.sport_audit add constraint sport_audit_match_scope foreign key(group_id,match_id) references public.matches(group_id,id) on delete restrict;
 create index sport_audit_group on private.sport_audit(group_id,at);
 create index sport_audit_actor on private.sport_audit(actor);
 do $$declare t text;begin foreach t in array array['sport_codes','occasional_attendance','sport_invitations','sport_identity_links','sport_event_roots','sport_revisions','sport_receipts','sport_audit'] loop
@@ -78,7 +80,7 @@ create function private.sport_totals(g uuid) returns jsonb language sql stable s
  select match_id,private.sport_person(g,player_id) person from private.occasional_attendance where group_id=g and status='confirmed'
  union select match_id,private.sport_person(g,player_id) from public.match_attendance where group_id=g and status='confirmed'
  ), latest as(select distinct on(event_id) * from private.sport_revisions where group_id=g order by event_id,version desc),
- events as(select private.sport_person(g,player_id) person,count(*) filter(where kind='goal') goals,count(*) filter(where kind='assist') assists,count(*) registered from latest where valid group by private.sport_person(g,player_id)),
+ events as(select private.sport_person(g,player_id) person,count(*) filter(where kind='goal') goals,count(*) filter(where kind='assist') assists,count(*) registered from latest e join public.matches mt on mt.id=e.match_id where e.valid and mt.status='completed' group by private.sport_person(g,player_id)),
  ids as(select person from parts union select person from events)
  select coalesce(jsonb_agg(jsonb_build_object('player',i.person,'name',p.name,'games',(select count(distinct x.match_id) from parts x join public.matches mt on mt.id=x.match_id where x.person=i.person and mt.status='completed'),'goals',coalesce(e.goals,0),'assists',coalesce(e.assists,0),'registered',coalesce(e.registered,0)) order by p.name),'[]'::jsonb)
  from ids i join public.players p on p.id=i.person left join events e on e.person=i.person
@@ -89,7 +91,7 @@ declare u uuid:=private.auth_user_id();me uuid;manager boolean;actor_role text;g
  inv private.sport_invitations%rowtype;rc private.sport_receipts%rowtype;h bytea;pid uuid;dest uuid;rid uuid;eid uuid;v int;oldlink uuid;note text;result jsonb;
 begin
  if u is null then raise exception 'Authentication required' using errcode='42501';end if;
- if payload is null or jsonb_typeof(payload)<>'object' or octet_length(payload::text)>8192 or op is null or op not in ('code','create_code','inbox','matches','data','history','quick','invite','accept','decline','revoke','cancel','complete','event','correct','link','unlink') then raise exception 'Invalid command' using errcode='22023';end if;
+ if payload is null or jsonb_typeof(payload)<>'object' or octet_length(payload::text)>8192 or op is null or op not in ('code','create_code','inbox','matches','data','history','quick','invite','accept','decline','revoke','cancel','restore','complete','event','correct','link','unlink') then raise exception 'Invalid command' using errcode='22023';end if;
  select id into me from public.players where user_id=u and deleted_at is null;
  if op in ('code','create_code') then
   if private.member_verified_email() is null then raise exception 'Confirmed account required' using errcode='42501';end if;
@@ -160,6 +162,14 @@ begin
   if coalesce(char_length(note),0) not between 1 and 500 then raise exception 'Audit note required' using errcode='23514';end if;
   update private.occasional_attendance set status='cancelled' where id=(payload->>'id')::uuid and match_id=m returning id into rid;
   if rid is null then raise exception 'Participation unavailable' using errcode='42501';end if;result:=jsonb_build_object('cancelled',true);
+ elsif op='restore' then
+  if coalesce(char_length(note),0) not between 1 and 500 or game.status not in ('scheduled','completed') then raise exception 'Audit note and available match required' using errcode='23514';end if;
+  select player_id into pid from private.occasional_attendance where id=(payload->>'id')::uuid and match_id=m and status='cancelled' for update;
+  if not found then raise exception 'Cancelled participation unavailable' using errcode='P4090';end if;
+  if game.status='scheduled' and exists(select 1 from public.group_members gm where gm.group_id=g and gm.player_id=pid and gm.role<>'guest') then raise exception 'Use permanent member flow' using errcode='42501';end if;
+  if exists(select 1 from private.occasional_attendance x where x.match_id=m and x.status='confirmed' and private.sport_person(g,x.player_id)=private.sport_person(g,pid)) or exists(select 1 from public.match_attendance x where x.match_id=m and x.status='confirmed' and private.sport_person(g,x.player_id)=private.sport_person(g,pid)) then raise exception 'Already participating' using errcode='23505';end if;
+  if (select count(*) from private.occasional_attendance where match_id=m and status='confirmed')+(select count(*) from public.match_attendance where match_id=m and status='confirmed')>=game.capacity then raise exception 'No seats' using errcode='23514';end if;
+  update private.occasional_attendance set status='confirmed' where id=(payload->>'id')::uuid returning id into rid;result:=jsonb_build_object('restored',true);
  elsif op='complete' then
   if game.status<>'scheduled' then raise exception 'Match unavailable' using errcode='23514';end if;
   update public.matches set status='completed' where id=m;rid:=m;result:=jsonb_build_object('completed',true);
