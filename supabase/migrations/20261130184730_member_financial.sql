@@ -76,6 +76,21 @@ do $$declare t text;begin foreach t in array array['guest_prices','financial_obl
 execute format('alter table private.%I enable row level security',t);execute format('alter table private.%I owner to app_executor',t);
 execute format('revoke all on private.%I from public,anon,authenticated,service_role',t);end loop;end$$;
 -- Finance records are not editable/deletable APIs; narrowly scoped changes happen only in commands.
+create function private.financial_monthly_terms(g uuid,p uuid,d date)
+returns table(period_id uuid,term_id uuid,policy_id uuid,amount integer,due date,service_at timestamptz)
+language sql stable set search_path='' as $
+ select pp.id,bt.id,pr.id,pr.monthly_amount_cents,
+ make_date(extract(year from d)::int,extract(month from d)::int,least(pr.due_day,extract(day from(d+interval '1 month -1 day'))::int)),
+ d::timestamp at time zone gr.timezone
+ from public.groups gr join public.group_members m on m.group_id=gr.id and m.player_id=p and m.status='active' and m.role in ('owner','admin','player')
+ join public.member_participation_periods pp on pp.member_id=m.id and pp.ended_at is null and pp.started_at<=d::timestamp at time zone gr.timezone
+ join public.member_billing_terms bt on bt.group_id=g and bt.player_id=p and bt.billing_type='monthly' and bt.effective_from<=d and(bt.effective_until is null or bt.effective_until>d) and(bt.participation_period_id=pp.id or(bt.participation_period_id is null and pp.source='observed_at_migration'))
+ join public.group_pricing_policies pr on pr.group_id=g and pr.monthly_enabled and pr.effective_from<=d and(pr.effective_until is null or pr.effective_until>d)
+ where gr.id=g and gr.deleted_at is null and extract(day from d)=1
+ order by(bt.participation_period_id is not null)desc limit 1
+$;
+alter function private.financial_monthly_terms(uuid,uuid,date) owner to app_executor;
+revoke all on function private.financial_monthly_terms(uuid,uuid,date) from public,anon,authenticated,service_role;
 create function private.finance_command_impl(op text,g uuid,req uuid,payload jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
 declare u uuid:=private.auth_user_id();me uuid;actor_role text;manager boolean;zone text;today date;now_at timestamptz;d date;until_d date;mid uuid;
 game public.matches%rowtype;period public.member_participation_periods%rowtype;term public.member_billing_terms%rowtype;
@@ -101,6 +116,12 @@ if op='data' then
  'prices',(select coalesce(jsonb_agg(to_jsonb(p) order by effective_from desc),'[]'::jsonb) from public.group_pricing_policies p where group_id=g),
  'guestPrices',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'amount',amount_cents,'from',effective_from,'until',effective_until) order by effective_from desc),'[]'::jsonb) from private.guest_prices where group_id=g),
  'members',case when manager then (select coalesce(jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'role',m.role,'status',m.status) order by p.name),'[]'::jsonb) from public.group_members m join public.players p on p.id=m.player_id where m.group_id=g and m.role<>'guest') else '[]'::jsonb end,
+ 'beneficiaries',case when manager then(select coalesce(jsonb_agg(x),'[]'::jsonb) from(select p.id,p.name,'guest' as kind from public.players p where p.origin_group_id=g and p.user_id is null and p.deleted_at is null)x)else '[]'::jsonb end,
+ 'eligible',case when manager then(select coalesce(jsonb_agg(x),'[]'::jsonb) from(
+ select ma.id,mt.id as match,p.name,mt.title,'casual' as kind from public.match_attendance ma join public.matches mt on mt.id=ma.match_id join public.players p on p.id=ma.player_id where ma.group_id=g and ma.status='confirmed' and mt.status='completed' and mt.deleted_at is null and mt.starts_at<=now_at and(mt.starts_at at time zone zone)::date=today
+ union all
+ select ma.id,mt.id as match,p.name,mt.title,'guest' as kind from private.occasional_attendance ma join public.matches mt on mt.id=ma.match_id join public.players p on p.id=ma.player_id where ma.group_id=g and ma.status='confirmed' and mt.status='completed' and mt.deleted_at is null and mt.starts_at<=now_at and(mt.starts_at at time zone zone)::date=today
+ )x)else '[]'::jsonb end,
  'terms',(select coalesce(jsonb_agg(jsonb_build_object('player',bt.player_id,'type',bt.billing_type,'from',bt.effective_from,'until',bt.effective_until,'period',bt.participation_period_id) order by bt.effective_from desc),'[]'::jsonb) from public.member_billing_terms bt where bt.group_id=g and (manager or bt.player_id=me)),
  'obligations',(select coalesce(jsonb_agg(jsonb_build_object('id',o.id,'name',p.name,'player',o.player_id,'kind',o.kind,'competence',o.competence,'match',mt.title,'amount',o.amount_cents,'due',o.due_on,'created',o.created_at,'state',case when w.obligation_id is not null then 'exempt' else 'pending' end,'waivedAt',w.created_at,'note',case when manager then w.note end) order by o.created_at desc),'[]'::jsonb) from private.financial_obligations o join public.players p on p.id=o.player_id left join public.matches mt on mt.id=o.match_id left join private.obligation_waivers w on w.obligation_id=o.id where o.group_id=g and (manager or private.sport_person(g,o.player_id)=me)),
  'exemptions',(select coalesce(jsonb_agg(jsonb_build_object('id',e.id,'player',e.player_id,'kind',e.kind,'from',e.starts_at,'until',e.ends_at,'revoked',e.revoked_at,'name',p.name,'note',case when manager then e.note end,'actor',case when manager then a.name end) order by e.created_at desc),'[]'::jsonb) from private.financial_exemptions e join public.players p on p.id=e.player_id left join public.players a on a.user_id=e.actor where e.group_id=g and (manager or e.player_id=me)),
@@ -150,7 +171,11 @@ elsif op in ('issue_monthly','issue_match') then
  end if;
  if ob.id is not null then rid:=ob.id;
  else
- if v_kind<>'guest' then
+ if v_kind='monthly' then
+ select src.period_id,src.term_id,src.policy_id,src.amount,src.due,src.service_at into period.id,term.id,policy.id,amount,due,service
+ from private.financial_monthly_terms(g,pid,d) src;
+ if not found then raise exception 'Applicable monthly participation, classification and price required' using errcode='23514';end if;
+ elsif v_kind='casual' then
  select pp.* into period from public.member_participation_periods pp join public.group_members m on m.id=pp.member_id
  where pp.group_id=g and pp.player_id=pid and pp.started_at<=service and pp.ended_at is null and m.status='active' and m.role in ('owner','admin','player');
  if not found then raise exception 'Active participation at service required' using errcode='23514';end if;
@@ -164,9 +189,7 @@ elsif op in ('issue_monthly','issue_match') then
  select * into gp from private.guest_prices where group_id=g and effective_from<=d and (effective_until is null or effective_until>d);
  if not found then raise exception 'Explicit guest price required' using errcode='23514';end if;amount:=gp.amount_cents;
  end if;
- if v_kind='monthly' then
- due:=make_date(extract(year from d)::int,extract(month from d)::int,least(policy.due_day,extract(day from (d+interval '1 month -1 day'))::int));
- else
+ if v_kind<>'monthly' then
  due:=(payload->>'due')::date;
  if due is null or not isfinite(due) or due<today then raise exception 'Explicit nonpast due date required' using errcode='23514';end if;
  end if;

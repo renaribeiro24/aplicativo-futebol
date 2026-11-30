@@ -31,7 +31,7 @@ select pg_temp.ok(public.finance_command('guest_price',:'ga','40000000-0000-4000
 select pg_temp.denied(format('select public.finance_command(''guest_price'',%L,gen_random_uuid(),%L::jsonb)',:'ga',jsonb_build_object('from',:'today','amount',-1)),'23514','negative guest price denied');
 select pg_temp.denied(format('select public.finance_command(''guest_price'',%L,gen_random_uuid(),%L::jsonb)',:'ga',jsonb_build_object('from',:'today','amount',1)),'23P01','overlapping guest price denied');
 select public.sport_command('matches',:'ga');
-insert into public.matches(group_id,title,starts_at,ends_at,capacity) values(:'ga','Finance synthetic current match',clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour',5) returning id as match \gset
+insert into public.matches(group_id,title,starts_at,ends_at,capacity) values(:'ga','Finance synthetic current match',clock_timestamp(),clock_timestamp()+interval '1 hour',5) returning id as match \gset
 insert into public.match_attendance(group_id,match_id,player_id,status) values(:'ga',:'match',:'owner','confirmed') returning id as oa \gset
 insert into public.match_attendance(group_id,match_id,player_id,status) values(:'ga',:'match',:'player','confirmed') returning id as pa \gset
 select public.sport_command('quick',:'ga',:'match',gen_random_uuid(),'{"name":"Finance synthetic guest"}') as guest \gset
@@ -66,4 +66,28 @@ reset session authorization;
 select pg_temp.ok((select count(*)=2 from private.financial_obligations where group_id=:'ga'),'denied writes do not change obligations');
 select pg_temp.ok((select count(*)=1 from public.group_members where group_id=:'ga' and role='owner' and status='active'),'owner preserved');
 select pg_temp.ok(not has_schema_privilege('app_executor','auth','USAGE') and not has_table_privilege('app_executor','auth.users','SELECT'),'no new Auth grants');
+-- Component used by actual monthly command; future-only setup, no clock bypass.
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000701',true);
+select (date_trunc('month',:'today'::date)+interval '1 month')::date as nextmonth \gset
+select public.finance_command('close_price',:'ga',gen_random_uuid(),jsonb_build_object('id',:'pol'::jsonb->>'id','until',:'nextmonth'));
+select public.finance_command('price',:'ga',gen_random_uuid(),jsonb_build_object('from',:'nextmonth','monthly_enabled',true,'monthly_amount_cents',9000,'due_day',31,'casual_enabled',true,'casual_amount_cents',2700));
+select id as pm from public.group_members where group_id=:'ga' and player_id=:'player' \gset
+select public.member_command('billing',:'ga',gen_random_uuid(),jsonb_build_object('id',:'pm','type','monthly','from',:'nextmonth'));
+select pg_temp.denied(format('select * from private.financial_monthly_terms(%L,%L,%L)',:'ga',:'player',:'nextmonth'),'42501','client cannot call private eligibility helper');
+reset session authorization;
+set local role app_executor;
+select pg_temp.ok((select amount=9000 and due=(date_trunc('month',:'nextmonth'::date)+interval '1 month -1 day')::date from private.financial_monthly_terms(:'ga',:'player',:'nextmonth')),'monthly source uses valid first-day period and clamps day 31');
+select pg_temp.ok((select due='2027-02-28'::date from private.financial_monthly_terms(:'ga',:'player','2027-02-01')),'February nonleap due clamp');
+select pg_temp.ok((select due='2028-02-29'::date from private.financial_monthly_terms(:'ga',:'player','2028-02-01')),'February leap due clamp');
+reset role;
+set session authorization authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000701',true);
+select pg_temp.ok((select x->>'amount'='2500' from jsonb_array_elements(public.finance_command('data',:'ga')->'obligations')x where x->>'id'=:'pc'::jsonb->>'id'),'future changes preserve original obligation amount');
+select public.set_member_status(:'ga',:'pm','suspended');
+select pg_temp.denied(format('select public.finance_command(''issue_monthly'',%L,gen_random_uuid(),%L::jsonb)',:'ga',jsonb_build_object('player',:'player','competence',date_trunc('month',:'today'::date)::date)),'23514','inactivation blocks new recurring obligations');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000704',true);
+select pg_temp.denied(format('select public.finance_command(''data'',%L)',:'ga'),'42501','inactive member loses private financial access');
+reset session authorization;
+select pg_temp.ok((select count(*)=2 from private.financial_obligations where group_id=:'ga'),'inactivation preserves prior obligations');
+
 rollback;
