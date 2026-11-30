@@ -156,7 +156,7 @@ elsif op in ('issue_monthly','issue_match') then
  if not found then raise exception 'Active participation at service required' using errcode='23514';end if;
  select * into term from public.member_billing_terms bt where bt.group_id=g and bt.player_id=pid and
  (bt.participation_period_id=period.id or (bt.participation_period_id is null and period.source='observed_at_migration')) and bt.effective_from<=d and (bt.effective_until is null or bt.effective_until>d) order by (bt.participation_period_id is not null) desc limit 1;
- if not found or term.billing_type<>case when v_kind='monthly' then 'monthly' else 'casual' end then raise exception 'Applicable billing classification required' using errcode='23514';end if;
+ if not found or term.billing_type<>(case when v_kind='monthly' then 'monthly' else 'casual' end) then raise exception 'Applicable billing classification required' using errcode='23514';end if;
  select * into policy from public.group_pricing_policies where group_id=g and effective_from<=d and (effective_until is null or effective_until>d);
  if not found or (v_kind='monthly' and not policy.monthly_enabled) or (v_kind='casual' and not policy.casual_enabled) then raise exception 'Applicable explicit price required' using errcode='23514';end if;
  amount:=case when v_kind='monthly' then policy.monthly_amount_cents else policy.casual_amount_cents end;
@@ -172,7 +172,7 @@ elsif op in ('issue_monthly','issue_match') then
  end if;
  insert into private.financial_obligations(group_id,player_id,kind,competence,match_id,member_attendance_id,guest_attendance_id,participation_period_id,term_id,policy_id,guest_price_id,amount_cents,due_on,service_at,actor)
  values(g,pid,v_kind,case when v_kind='monthly' then d end,mid,case when v_kind='casual' then aid end,case when v_kind='guest' then aid end,case when v_kind<>'guest' then period.id end,case when v_kind<>'guest' then term.id end,case when v_kind<>'guest' then policy.id end,case when v_kind='guest' then gp.id end,amount,due,service,u) returning id into rid;
- select * into ex from private.financial_exemptions where group_id=g and player_id=pid and private.financial_exemptions.kind=v_kind and participation_period_id is not distinct from case when v_kind<>'guest' then period.id else null::uuid end
+ select * into ex from private.financial_exemptions where group_id=g and player_id=pid and private.financial_exemptions.kind=v_kind and participation_period_id is not distinct from (case when v_kind<>'guest' then period.id else null::uuid end)
  and starts_at<=service and (ends_at is null or ends_at>service) and (revoked_at is null or revoked_at>service) order by created_at desc limit 1;
  if found then insert into private.obligation_waivers(obligation_id,group_id,exemption_id,actor,note) values(rid,g,ex.id,u,'Total period exemption');end if;
  end if;
