@@ -9,6 +9,15 @@ do $$declare n int;begin for n in 701..706 loop perform set_config('request.jwt.
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000701',true);
 select public.create_group('Finance synthetic A','finance-d-a') as ga \gset
 select id as owner from public.players where user_id='00000000-0000-4000-8000-000000000701' \gset
+-- Restore a legacy authenticated guest as a privileged fixture only, never a new product admission path.
+reset session authorization;
+select id as legacyguest from public.players where user_id='00000000-0000-4000-8000-000000000705' \gset
+insert into public.group_members(group_id,player_id,role,status) values(:'ga',:'legacyguest','guest','active');
+set session authorization authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000705',true);
+select pg_temp.denied(format('select public.finance_command(''data'',%L)',:'ga'),'42501','authenticated legacy guest cannot read financial data');
+select pg_temp.denied(format('select public.finance_command(''waive'',%L,gen_random_uuid(),%L::jsonb)',:'ga','{}'),'42501','authenticated legacy guest cannot administer finance');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000701',true);
 select public.member_command('create_invitation',:'ga',gen_random_uuid(),jsonb_build_object('email','finance-703@example.invalid','token_hash',repeat('a',64),'delivery','manual'));
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000703',true);
 select public.member_command('accept',null,gen_random_uuid(),jsonb_build_object('kind','individual','token_hash',repeat('a',64)));

@@ -1,5 +1,5 @@
-import {loadFinance} from "@/features/finance/server";
-import {FinancePanel} from "@/features/finance/panel";
+import { loadFinance } from "@/features/finance/server";
+import { FinancePanel } from "@/features/finance/panel";
 import MembersPage from "../../members/page";
 import { readLocationState } from "@/features/groups/location/server";
 import { PrimaryLocationForm } from "@/features/groups/location/form";
@@ -39,7 +39,10 @@ export default async function SettingsSection({
   const definition = settingsSections.find((s) => s.path === section);
   if (!definition) notFound();
   const context = await loadManagedGroup(slug);
-  if(section === "finance") {const data=await loadFinance(context.group.id);if(data)return <FinancePanel data={data} slug={slug}/>;}
+  if (section === "finance") {
+    const data = await loadFinance(context.group.id);
+    if (data) return <FinancePanel data={data} slug={slug} />;
+  }
 
   if (section === "members")
     return (

@@ -1410,9 +1410,14 @@ try {
   }
   if (financialMigration) {
     const migration = readFileSync(path.join(root,"supabase/migrations",financialMigration),"utf8");
+    const fingerprint=()=>sql("select md5(jsonb_build_object('groups',(select jsonb_agg(to_jsonb(x) order by id) from public.groups x),'players',(select jsonb_agg(to_jsonb(x) order by id) from public.players x),'members',(select jsonb_agg(to_jsonb(x) order by id) from public.group_members x),'terms',(select jsonb_agg(to_jsonb(x) order by id) from public.member_billing_terms x),'prices',(select jsonb_agg(to_jsonb(x) order by id) from public.group_pricing_policies x),'attendance',(select jsonb_agg(to_jsonb(x) order by id) from public.match_attendance x),'guests',(select jsonb_agg(to_jsonb(x) order by id) from private.occasional_attendance x))::text);").stdout.trim();
+    const prior=fingerprint();
     const failed = docker(sqlArgs,"begin;"+migration+";select 1/0;commit;",true);
     if(failed.status===0||sql("select to_regclass('private.financial_obligations') is null;").stdout.trim()!=="t")throw Error("D transactional DDL rollback failed");
+    if(fingerprint()!==prior)throw Error("D rollback modified existing rows");
     sql("begin;"+migration+";commit;");
+    if(fingerprint()!==prior||sql("select count(*)=0 from private.financial_obligations;").stdout.trim()!=="t")throw Error("D migration rewrote data or seeded obligations");
+    console.log("FINANCE D preservation PASS: existing rows identical and no seeded obligations");
     const checked = sql(readFileSync(path.join(root,"tests/database/member-financial.sql"),"utf8"));
     console.log("FINANCE D with L PASS: "+(checked.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions; isolated claims only");
     await runFinanceConcurrency({sql,sqlAsync,sleep,randomUUID});

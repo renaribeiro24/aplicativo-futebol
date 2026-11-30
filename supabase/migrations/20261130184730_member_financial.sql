@@ -1,5 +1,7 @@
 -- Increment D: atomic, isolated validation only. Requires A/B/C; L optional.
-do $$begin if to_regprocedure('public.sport_command(text,uuid,uuid,uuid,jsonb)') is null then raise exception 'Increment C required';end if;
+do $$begin
+if not exists(select 1 from pg_roles where rolname='app_executor' and not rolcanlogin and not rolsuper and not rolbypassrls) then raise exception 'Unexpected executor privileges';end if;
+if to_regprocedure('public.sport_command(text,uuid,uuid,uuid,jsonb)') is null then raise exception 'Increment C required';end if;
 if has_schema_privilege('app_executor','auth','USAGE') or has_table_privilege('app_executor','auth.users','SELECT') then raise exception 'Unexpected Auth grants';end if;end$$;
 alter table public.group_pricing_policies add constraint pricing_finance_scope unique(group_id,id);
 alter table public.member_billing_terms add constraint terms_finance_scope unique(group_id,player_id,id);

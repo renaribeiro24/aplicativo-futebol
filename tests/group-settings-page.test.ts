@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createElement, type ReactNode } from "react";
 const m = vi.hoisted(() => ({
   load: vi.fn(),
-  finance: vi.fn(async()=>null),
+  finance: vi.fn(async () => null),
   rows: vi.fn(),
   head: vi.fn(),
   panel: vi.fn(() => null),
@@ -55,8 +55,10 @@ vi.mock("@/features/groups/location/form", () => ({
       "Banco de localização pendente",
     ),
 }));
-vi.mock("@/features/finance/server",()=>({loadFinance:m.finance}));
-vi.mock("@/features/finance/panel",()=>({FinancePanel:()=>createElement("section",null,"Gestão financeira D")}));
+vi.mock("@/features/finance/server", () => ({ loadFinance: m.finance }));
+vi.mock("@/features/finance/panel", () => ({
+  FinancePanel: () => createElement("section", null, "Gestão financeira D"),
+}));
 import Settings from "@/app/(protected)/groups/[slug]/settings/page";
 import Section from "@/app/(protected)/groups/[slug]/settings/[section]/page";
 import { ParticipationPreparation } from "@/features/groups/operations/participation";
