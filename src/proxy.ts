@@ -15,6 +15,7 @@ export const config = {
     "/dashboard/:path*",
     "/groups/:path*",
     "/profile",
+    "/participations/:path*",
     "/forgot-password",
     "/confirm-email",
     "/reset-password",

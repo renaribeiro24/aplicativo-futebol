@@ -1,14 +1,10 @@
 import Link from "next/link";
-import { randomUUID } from "node:crypto";
 import { loadGroup } from "@/features/groups/server";
-import { addGuest } from "@/features/groups/actions";
 import {
   canManage,
   roleLabels,
   positionLabels,
 } from "@/features/groups/validation";
-import { ActionForm } from "@/components/forms/action-form";
-import { TextField, PositionField } from "@/components/forms/fields";
 import {
   Card,
   CardHeader,
@@ -39,6 +35,7 @@ export default async function GroupPage({
     })
     .eq("group_id", group.id)
     .eq("status", "active")
+    .in("role", ["owner", "admin", "player"])
     .order("created_at")
     .order("id")
     .range((page - 1) * 20, page * 20 - 1);
@@ -67,11 +64,9 @@ export default async function GroupPage({
           {group.description || "Bem-vindo ao espaço do seu grupo."}
         </p>
       </header>
-      {(query.saved === "group" || query.saved === "guest") && (
+      {query.saved === "group" && (
         <p role="status" className="feedback-success">
-          {query.saved === "group"
-            ? "Grupo criado. Você é o proprietário ativo."
-            : "Jogador convidado cadastrado com sucesso."}
+          Grupo criado. Você é o proprietário ativo.
         </p>
       )}
       <Link
@@ -167,37 +162,31 @@ export default async function GroupPage({
           </nav>
         </CardContent>
       </Card>
-      {canManage(role) && (
-        <section aria-labelledby="manage-group">
-          <Card>
-            <CardHeader>
-              <CardTitle id="manage-group">
-                Administração · adicionar convidado
-              </CardTitle>
-              <CardDescription>
-                Cadastre um jogador sem conta. Não haverá vínculo automático com
-                e-mails ou contas existentes.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ActionForm
-                key={query.receipt ?? "initial"}
-                action={addGuest.bind(null, slug)}
-                label="Cadastrar convidado"
-                requestId={randomUUID()}
-              >
-                <TextField name="name" label="Nome do jogador" required />
-                <TextField
-                  name="nickname"
-                  label="Apelido (opcional)"
-                  maxLength={60}
-                />
-                <PositionField />
-              </ActionForm>
-            </CardContent>
-          </Card>
-        </section>
-      )}
+      <Card>
+        <CardHeader>
+          <CardTitle>Convidados por partida</CardTitle>
+          <CardDescription>
+            Cadastros ocasionais ficam vinculados ao jogo. Históricos anteriores
+            são preservados; nomes não são associados automaticamente.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link
+            href={`/groups/${slug}/matches`}
+            className="text-primary underline"
+          >
+            Abrir partidas e convidados
+          </Link>
+          {canManage(role) && (
+            <Link
+              href={`/groups/${slug}/guests`}
+              className="ml-4 text-primary underline"
+            >
+              Histórico de convidados
+            </Link>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
