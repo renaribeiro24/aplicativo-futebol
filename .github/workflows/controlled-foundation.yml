@@ -5,6 +5,7 @@ on:
       - feat/stage0042-operational
       - feat/members-foundation
       - feat/members-management
+      - feat/members-guests-history
 permissions:
   contents: read
 jobs:
