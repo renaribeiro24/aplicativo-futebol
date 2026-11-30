@@ -1414,6 +1414,10 @@ try {
     sql("begin;"+migration+";commit;");
     const checked = sql(readFileSync(path.join(root,"tests/database/member-financial.sql"),"utf8"));
     console.log("FINANCE D with L PASS: "+(checked.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions; isolated claims only");
+    for(const file of ["member-management.sql","member-guests-history.sql"]){
+      const checkedAgain=sql(readFileSync(path.join(root,"tests/database",file),"utf8"));
+      console.log("FINANCE D regression "+file+" PASS: "+(checkedAgain.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions");
+    }
     const require = createRequire(import.meta.url);
     const native=path.join(path.dirname(require.resolve("@supabase/cli-linux-x64/package.json")),"bin","supabase");
     docker(["cp",native,container+":/tmp/supabase"]);

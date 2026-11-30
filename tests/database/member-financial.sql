@@ -67,6 +67,7 @@ select pg_temp.ok((select count(*)=2 from private.financial_obligations where gr
 select pg_temp.ok((select count(*)=1 from public.group_members where group_id=:'ga' and role='owner' and status='active'),'owner preserved');
 select pg_temp.ok(not has_schema_privilege('app_executor','auth','USAGE') and not has_table_privilege('app_executor','auth.users','SELECT'),'no new Auth grants');
 -- Component used by actual monthly command; future-only setup, no clock bypass.
+set session authorization authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000701',true);
 select (date_trunc('month',:'today'::date)+interval '1 month')::date as nextmonth \gset
 select public.finance_command('close_price',:'ga',gen_random_uuid(),jsonb_build_object('id',:'pol'::jsonb->>'id','until',:'nextmonth'));
