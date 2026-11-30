@@ -67,7 +67,12 @@ export default async function Dashboard({
           Senha atualizada com sucesso.
         </p>
       )}
-      <Link href="/participations" className="inline-flex min-h-11 items-center text-primary underline">Meus convites e participações ocasionais</Link>
+      <Link
+        href="/participations"
+        className="inline-flex min-h-11 items-center text-primary underline"
+      >
+        Meus convites e participações ocasionais
+      </Link>
       <section aria-labelledby="my-groups" className="space-y-4">
         <h2 id="my-groups" className="text-xl font-semibold">
           Meus grupos

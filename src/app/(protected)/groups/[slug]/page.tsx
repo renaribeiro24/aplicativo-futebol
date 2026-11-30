@@ -35,7 +35,7 @@ export default async function GroupPage({
     })
     .eq("group_id", group.id)
     .eq("status", "active")
-    .in("role", ["owner","admin","player"])
+    .in("role", ["owner", "admin", "player"])
     .order("created_at")
     .order("id")
     .range((page - 1) * 20, page * 20 - 1);
@@ -164,8 +164,31 @@ export default async function GroupPage({
           </nav>
         </CardContent>
       </Card>
-      <Card><CardHeader><CardTitle>Convidados por partida</CardTitle><CardDescription>Cadastros ocasionais ficam vinculados ao jogo. Históricos anteriores são preservados; nomes não são associados automaticamente.</CardDescription></CardHeader><CardContent><Link href={`/groups/${slug}/matches`} className="text-primary underline">Abrir partidas e convidados</Link>{canManage(role)&&<Link href={`/groups/${slug}/guests`} className="ml-4 text-primary underline">Histórico de convidados</Link>}</CardContent></Card>
-
+      <Card>
+        <CardHeader>
+          <CardTitle>Convidados por partida</CardTitle>
+          <CardDescription>
+            Cadastros ocasionais ficam vinculados ao jogo. Históricos anteriores
+            são preservados; nomes não são associados automaticamente.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link
+            href={`/groups/${slug}/matches`}
+            className="text-primary underline"
+          >
+            Abrir partidas e convidados
+          </Link>
+          {canManage(role) && (
+            <Link
+              href={`/groups/${slug}/guests`}
+              className="ml-4 text-primary underline"
+            >
+              Histórico de convidados
+            </Link>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
