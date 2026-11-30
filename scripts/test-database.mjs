@@ -1,3 +1,4 @@
+import { runMonthlySnapshot } from "./finance-monthly-snapshot.mjs";
 import { runFinanceConcurrency } from "./finance-concurrency.mjs";
 import { runSportConcurrency } from "./sport-concurrency.mjs";
 import { membershipSeed } from "./stage0042-http-guards.mjs";
@@ -1421,6 +1422,7 @@ try {
     const checked = sql(readFileSync(path.join(root,"tests/database/member-financial.sql"),"utf8"));
     console.log("FINANCE D with L PASS: "+(checked.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions; isolated claims only");
     await runFinanceConcurrency({sql,sqlAsync,sleep,randomUUID});
+    runMonthlySnapshot({docker,sql,sqlArgs,container,randomUUID});
     for(const file of ["member-management.sql","member-guests-history.sql"]){
       const checkedAgain=sql(readFileSync(path.join(root,"tests/database",file),"utf8").replace(/repeat\('([a-f0-9])',64\)/g,(_match,c)=>"repeat('d"+c+"',32)"));
       console.log("FINANCE D regression "+file+" PASS: "+(checkedAgain.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions");
