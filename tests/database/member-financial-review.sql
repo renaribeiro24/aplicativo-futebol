@@ -50,8 +50,12 @@ select pg_temp.denied(format('select public.finance_command(''close_price'',%L,g
 select pg_temp.denied(format('select public.finance_command(''close_guest_price'',%L,gen_random_uuid(),%L::jsonb)',:'gb',jsonb_build_object('id',:'review_guest'::jsonb->>'id','until','infinity')),'23514','review: guest infinite closure rejected');
 -- NULL_CLOSURE_ASSERTION
 select pg_temp.denied(format('select public.finance_command(''close_guest_price'',%L,gen_random_uuid(),%L::jsonb)',:'gb',jsonb_build_object('id',:'review_guest'::jsonb->>'id','until',null)),'23514','review: guest null closure rejected');
-select public.finance_command('close_price',:'gb',gen_random_uuid(),jsonb_build_object('id',:'review_price'::jsonb->>'id','until',:'today'::date+20));
-select public.finance_command('close_guest_price',:'gb',gen_random_uuid(),jsonb_build_object('id',:'review_guest'::jsonb->>'id','until',:'today'::date+20));
+select gen_random_uuid() as valid_close_request \gset
+select public.finance_command('close_price',:'gb',:'valid_close_request',jsonb_build_object('id',:'review_price'::jsonb->>'id','until',:'today'::date+20)) as valid_close_result \gset
+select pg_temp.ok(public.finance_command('close_price',:'gb',:'valid_close_request',jsonb_build_object('id',:'review_price'::jsonb->>'id','until',:'today'::date+20))=:'valid_close_result'::jsonb,'review: valid member closure retry remains idempotent');
+select gen_random_uuid() as valid_guest_close_request \gset
+select public.finance_command('close_guest_price',:'gb',:'valid_guest_close_request',jsonb_build_object('id',:'review_guest'::jsonb->>'id','until',:'today'::date+20)) as valid_guest_close_result \gset
+select pg_temp.ok(public.finance_command('close_guest_price',:'gb',:'valid_guest_close_request',jsonb_build_object('id',:'review_guest'::jsonb->>'id','until',:'today'::date+20))=:'valid_guest_close_result'::jsonb,'review: valid guest closure retry remains idempotent');
 select pg_temp.ok((select x->>'effective_until'=(:'today'::date+20)::text from jsonb_array_elements(public.finance_command('data',:'gb')->'prices')x where x->>'id'=:'review_price'::jsonb->>'id'),'review: finite future member closure persisted');
 select pg_temp.ok((select x->>'until'=(:'today'::date+20)::text from jsonb_array_elements(public.finance_command('data',:'gb')->'guestPrices')x where x->>'id'=:'review_guest'::jsonb->>'id'),'review: finite future guest closure persisted');
 select public.finance_command('price',:'gb',gen_random_uuid(),jsonb_build_object('from',:'today'::date+20,'monthly_enabled',false,'casual_enabled',true,'casual_amount_cents',2400));
