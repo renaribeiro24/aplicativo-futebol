@@ -106,7 +106,9 @@ export function parseMemberData(value: unknown): MemberData {
             from: str(z.from),
             until: nullable(z.until),
             period: nullable(z.period),
-            ...(z.revision===true?{revision:true,effectiveLocal:str(z.effectiveLocal)}:{}),
+            ...(z.revision === true
+              ? { revision: true, effectiveLocal: str(z.effectiveLocal) }
+              : {}),
           };
         }),
       };

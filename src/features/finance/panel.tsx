@@ -74,8 +74,8 @@ export function FinancePanel({
           </Link>
         )}
       </header>
-      <FinancialCycles data={data} slug={slug} demo={demo}/>
-      <ExtraRevenues data={data} revenues={revenues} slug={slug} demo={demo}/>
+      <FinancialCycles data={data} slug={slug} demo={demo} />
+      <ExtraRevenues data={data} revenues={revenues} slug={slug} demo={demo} />
       {owner && (
         <Card>
           <CardHeader>
@@ -102,13 +102,15 @@ export function FinancePanel({
                   Habilitar mensalidade
                 </label>
                 <Input name="monthly_amount" label="Mensalidade (R$)" />
-                {!data.cyclePreview && <Input
-                  name="due_day"
-                  label="Dia de vencimento mensal"
-                  type="number"
-                  min="1"
-                  max="31"
-                />}
+                {!data.cyclePreview && (
+                  <Input
+                    name="due_day"
+                    label="Dia de vencimento mensal"
+                    type="number"
+                    min="1"
+                    max="31"
+                  />
+                )}
                 <label className="flex items-center gap-2">
                   <input type="checkbox" name="casual_enabled" />
                   Habilitar valor avulso
@@ -257,8 +259,8 @@ export function FinancePanel({
           </CardTitle>
           <CardDescription>
             Modalidade independe do papel administrativo. Novas admissões e
-            retornos começam como Avulso. Alterações vigem a partir do registro ou da data agendada e preservam
-            obrigações anteriores.
+            retornos começam como Avulso. Alterações vigem a partir do registro
+            ou da data agendada e preservam obrigações anteriores.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -300,8 +302,9 @@ export function FinancePanel({
             </CardTitle>
             <CardDescription>
               Operações manuais, sem geração retroativa automática. Mensalidade
-              integral segue a modalidade e a participação no fechamento inclusivo do corte, sem pró-rata. Avulso e convidado exigem confirmação
-              em partida concluída de hoje.
+              integral segue a modalidade e a participação no fechamento
+              inclusivo do corte, sem pró-rata. Avulso e convidado exigem
+              confirmação em partida concluída de hoje.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

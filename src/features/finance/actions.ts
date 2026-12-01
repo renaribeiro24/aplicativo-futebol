@@ -72,11 +72,13 @@ export async function financeAction(
     }
     const day = String(form.get("due_day") ?? "");
     if (
-      payload.monthly_enabled && day &&
+      payload.monthly_enabled &&
+      day &&
       (!/^[0-9]{1,2}$/.test(day) || Number(day) < 1 || Number(day) > 31)
     )
       return { error: "Vencimento deve ser de 1 a 31." };
-    if (day || !payload.monthly_enabled) payload.due_day = payload.monthly_enabled ? Number(day) : null;
+    if (day || !payload.monthly_enabled)
+      payload.due_day = payload.monthly_enabled ? Number(day) : null;
   }
   if (["issue_monthly", "exempt_period"].includes(op) && !payload.player)
     return { error: "Selecione o beneficiário." };
@@ -95,28 +97,46 @@ export async function financeAction(
   if (op === "exempt_period" && (!payload.starts || !kind))
     return { error: "Informe a modalidade e o início da isenção." };
 
-  if (["close_price","close_guest_price"].includes(op) && (!payload.id || !payload.until)) return {error:"Informe a política e a data futura de encerramento."};
-  if (op==="cycle_set") {
-    if(!payload.competence) return {error:"Informe a competência inicial."};
-    for(const key of ["cut_day","due_day"]) {
-      const day=String(form.get(key)??"");
-      if(!/^[0-9]{1,2}$/.test(day)||Number(day)<1||Number(day)>31)return {error:"Os dias devem ser de 1 a 31."};
-      payload[key]=Number(day);
+  if (
+    ["close_price", "close_guest_price"].includes(op) &&
+    (!payload.id || !payload.until)
+  )
+    return { error: "Informe a política e a data futura de encerramento." };
+  if (op === "cycle_set") {
+    if (!payload.competence) return { error: "Informe a competência inicial." };
+    for (const key of ["cut_day", "due_day"]) {
+      const day = String(form.get(key) ?? "");
+      if (!/^[0-9]{1,2}$/.test(day) || Number(day) < 1 || Number(day) > 31)
+        return { error: "Os dias devem ser de 1 a 31." };
+      payload[key] = Number(day);
     }
   }
-  if(op==="cycle_close"&&!payload.competence)return {error:"Informe a competência."};
-  if(op==="mode_set"){
-    const type=String(form.get("type")??"");
-    if(!payload.id||!payload.from||!["monthly","casual"].includes(type))return {error:"Confira o integrante, a modalidade e o início."};
-    payload.type=type;
+  if (op === "cycle_close" && !payload.competence)
+    return { error: "Informe a competência." };
+  if (op === "mode_set") {
+    const type = String(form.get("type") ?? "");
+    if (!payload.id || !payload.from || !["monthly", "casual"].includes(type))
+      return { error: "Confira o integrante, a modalidade e o início." };
+    payload.type = type;
   }
-  if(op==="revenue_create") {
-    const description=String(form.get("description")??"").trim();
-    const category=String(form.get("category")??"");
-    const amount=cents(String(form.get("amount")??"").trim());
-    if(!description||description.length>160||!Object.hasOwn(revenueCategories,category)||amount===null||amount<=0||!payload.received)
-      return {error:"Confira descrição, categoria, recebimento e valor positivo."};
-    payload.description=description;payload.category=category;payload.amount=amount;
+  if (op === "revenue_create") {
+    const description = String(form.get("description") ?? "").trim();
+    const category = String(form.get("category") ?? "");
+    const amount = cents(String(form.get("amount") ?? "").trim());
+    if (
+      !description ||
+      description.length > 160 ||
+      !Object.hasOwn(revenueCategories, category) ||
+      amount === null ||
+      amount <= 0 ||
+      !payload.received
+    )
+      return {
+        error: "Confira descrição, categoria, recebimento e valor positivo.",
+      };
+    payload.description = description;
+    payload.category = category;
+    payload.amount = amount;
   }
   const db = await financeClient();
   const r = await db.rpc("finance_command", {

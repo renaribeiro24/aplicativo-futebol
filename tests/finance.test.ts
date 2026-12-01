@@ -175,28 +175,113 @@ describe("financial boundaries: isolated unit mocks, not JWT", () => {
   });
 });
 
-describe("D5/D6 server validation",()=>{
- it("formats bigint aggregates without loss",()=>{expect(revenueMoney("900719925474099301")).toBe("R$ 9.007.199.254.740.993,01");expect(()=>revenueMoney("1.5")).toThrow();});
- it("accepts modality from registration day without retroactive client clock",async()=>{
-   const r=await financeAction("synthetic",{},form({op:"mode_set",id,type:"monthly",from:"2026-12-01"}));
-   expect(r.message).toBeTruthy();
-   expect(m.rpc).toHaveBeenCalledWith("finance_command",expect.objectContaining({p_payload:{id,type:"monthly",from:"2026-12-01"}}));
- });
- it("cycle dates never forward price fields",async()=>{
-   await financeAction("synthetic",{},form({op:"cycle_set",competence:"2027-01-01",cut_day:"10",due_day:"15",monthly_amount_cents:"1",monthly_enabled:"on"}));
-   expect(m.rpc).toHaveBeenCalledWith("finance_command",expect.objectContaining({p_payload:{competence:"2027-01-01",cut_day:10,due_day:15}}));
- });
- it.each(["0","32","NaN","1.5"])("rejects invalid cutoff %s",async(v)=>{
-   expect(await financeAction("synthetic",{},form({op:"cycle_set",competence:"2027-01-01",cut_day:v,due_day:"15"}))).toHaveProperty("error");expect(m.rpc).not.toHaveBeenCalled();
- });
- it.each(["-1","0","1.001","Infinity"])("rejects nonpositive or malformed revenue %s",async(amount)=>{
-   expect(await financeAction("synthetic",{},form({op:"revenue_create",description:"Synthetic",category:"donation",received:"2026-12-01",amount}))).toHaveProperty("error");expect(m.rpc).not.toHaveBeenCalled();
- });
- it("sends independent revenue without player or payment",async()=>{
-   await financeAction("synthetic",{},form({op:"revenue_create",description:"Synthetic contribution",category:"contribution",received:"2026-12-01",amount:"40",paid:"true"}));
-   expect(m.rpc).toHaveBeenCalledWith("finance_command",expect.objectContaining({p_payload:{description:"Synthetic contribution",category:"contribution",received:"2026-12-01",amount:4000}}));
- });
- it.each(["close_price","close_guest_price"])("requires explicit closure %s",async(op)=>{
-   expect(await financeAction("synthetic",{},form({op,id}))).toHaveProperty("error");expect(m.rpc).not.toHaveBeenCalled();
- });
+describe("D5/D6 server validation", () => {
+  it("formats bigint aggregates without loss", () => {
+    expect(revenueMoney("900719925474099301")).toBe(
+      "R$ 9.007.199.254.740.993,01",
+    );
+    expect(() => revenueMoney("1.5")).toThrow();
+  });
+  it("accepts modality from registration day without retroactive client clock", async () => {
+    const r = await financeAction(
+      "synthetic",
+      {},
+      form({ op: "mode_set", id, type: "monthly", from: "2026-12-01" }),
+    );
+    expect(r.message).toBeTruthy();
+    expect(m.rpc).toHaveBeenCalledWith(
+      "finance_command",
+      expect.objectContaining({
+        p_payload: { id, type: "monthly", from: "2026-12-01" },
+      }),
+    );
+  });
+  it("cycle dates never forward price fields", async () => {
+    await financeAction(
+      "synthetic",
+      {},
+      form({
+        op: "cycle_set",
+        competence: "2027-01-01",
+        cut_day: "10",
+        due_day: "15",
+        monthly_amount_cents: "1",
+        monthly_enabled: "on",
+      }),
+    );
+    expect(m.rpc).toHaveBeenCalledWith(
+      "finance_command",
+      expect.objectContaining({
+        p_payload: { competence: "2027-01-01", cut_day: 10, due_day: 15 },
+      }),
+    );
+  });
+  it.each(["0", "32", "NaN", "1.5"])("rejects invalid cutoff %s", async (v) => {
+    expect(
+      await financeAction(
+        "synthetic",
+        {},
+        form({
+          op: "cycle_set",
+          competence: "2027-01-01",
+          cut_day: v,
+          due_day: "15",
+        }),
+      ),
+    ).toHaveProperty("error");
+    expect(m.rpc).not.toHaveBeenCalled();
+  });
+  it.each(["-1", "0", "1.001", "Infinity"])(
+    "rejects nonpositive or malformed revenue %s",
+    async (amount) => {
+      expect(
+        await financeAction(
+          "synthetic",
+          {},
+          form({
+            op: "revenue_create",
+            description: "Synthetic",
+            category: "donation",
+            received: "2026-12-01",
+            amount,
+          }),
+        ),
+      ).toHaveProperty("error");
+      expect(m.rpc).not.toHaveBeenCalled();
+    },
+  );
+  it("sends independent revenue without player or payment", async () => {
+    await financeAction(
+      "synthetic",
+      {},
+      form({
+        op: "revenue_create",
+        description: "Synthetic contribution",
+        category: "contribution",
+        received: "2026-12-01",
+        amount: "40",
+        paid: "true",
+      }),
+    );
+    expect(m.rpc).toHaveBeenCalledWith(
+      "finance_command",
+      expect.objectContaining({
+        p_payload: {
+          description: "Synthetic contribution",
+          category: "contribution",
+          received: "2026-12-01",
+          amount: 4000,
+        },
+      }),
+    );
+  });
+  it.each(["close_price", "close_guest_price"])(
+    "requires explicit closure %s",
+    async (op) => {
+      expect(
+        await financeAction("synthetic", {}, form({ op, id })),
+      ).toHaveProperty("error");
+      expect(m.rpc).not.toHaveBeenCalled();
+    },
+  );
 });

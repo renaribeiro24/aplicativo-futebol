@@ -1,3 +1,4 @@
+import { runFinancialCalendar } from "./finance-calendar.mjs";
 import { financialReviewSource, runFinanceReview } from "./finance-review.mjs";
 import { runMonthlySnapshot } from "./finance-monthly-snapshot.mjs";
 import { runFinanceConcurrency } from "./finance-concurrency.mjs";
@@ -1611,6 +1612,8 @@ try {
         " assertions",
     );
   }
+  if(cycleMigration&&revenueMigration)await runFinancialCalendar({docker,sql,container,image,randomUUID,sleep});
+
 } finally {
   docker(["rm", "--force", "--volumes", container], undefined, true);
 }

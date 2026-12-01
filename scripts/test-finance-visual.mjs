@@ -101,6 +101,7 @@ try {
           );
           await page.getByLabel("Modalidade", { exact: true }).selectOption("");
         }
+        if(name==="owner"||name==="admin"){await page.getByRole("heading",{name:"Ciclos e modalidades",exact:true}).waitFor();await page.getByLabel("Dia de corte",{exact:true}).waitFor();await page.getByRole("heading",{name:"Receitas Avulsas",exact:true}).waitFor();await page.getByText("Total de Receitas Avulsas do período: R$ 40,00",{exact:true}).waitFor();}
         if (name === "admin") {
           assert.equal(
             await page
@@ -123,6 +124,8 @@ try {
             .getByRole("heading", { name: "Meu financeiro", exact: true })
             .waitFor();
           assert.equal(await page.locator("form").count(), 0);
+          assert.equal(await page.getByRole("heading",{name:"Receitas Avulsas",exact:true}).count(),0);
+          assert.equal(await page.getByText("Gestor sintético",{exact:false}).count(),0);
           assert.equal(
             await page
               .getByText("Convidado sintético", { exact: false })

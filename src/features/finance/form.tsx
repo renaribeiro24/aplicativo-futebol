@@ -1,8 +1,8 @@
 "use client";
-import {useActionState,useEffect,useState}from"react";
-import type{ReactNode}from"react";
-import type{AuthState}from"@/types/auth";
-import{financeAction}from"./actions";
+import { useActionState, useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import type { AuthState } from "@/types/auth";
+import { financeAction } from "./actions";
 export function FinanceForm({
   slug,
   op,
@@ -30,8 +30,9 @@ export function FinanceForm({
             data.set(key, parsed.toISOString());
         }
       }
-      const competence=data.get("competence");
-      if(typeof competence==="string"&&/^\d{4}-\d{2}$/.test(competence))data.set("competence",competence+"-01");
+      const competence = data.get("competence");
+      if (typeof competence === "string" && /^\d{4}-\d{2}$/.test(competence))
+        data.set("competence", competence + "-01");
       const result = await financeAction(slug, prev, data);
       if (result.message) setRequest(crypto.randomUUID());
       return result;

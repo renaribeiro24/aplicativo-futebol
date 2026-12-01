@@ -94,9 +94,21 @@ export function operationLabel(op: unknown) {
     : "Operação financeira";
 }
 
-export const revenueCategories = {contribution:"Contribuição extraordinária",sponsorship:"Patrocínio",donation:"Doação",event:"Arrecadação de evento",other:"Outra receita"} as const;
-export function revenueMoney(value:unknown) {
- if(typeof value!=="string"||!/^\d+$/.test(value))throw Error("Total financeiro inválido.");
- const n=BigInt(value);
- return "R$ "+(n/100n).toLocaleString("pt-BR")+","+String(n%100n).padStart(2,"0");
+export const revenueCategories = {
+  contribution: "Contribuição extraordinária",
+  sponsorship: "Patrocínio",
+  donation: "Doação",
+  event: "Arrecadação de evento",
+  other: "Outra receita",
+} as const;
+export function revenueMoney(value: unknown) {
+  if (typeof value !== "string" || !/^\d+$/.test(value))
+    throw Error("Total financeiro inválido.");
+  const n = BigInt(value);
+  return (
+    "R$ " +
+    (n / BigInt(100)).toLocaleString("pt-BR") +
+    "," +
+    String(n % BigInt(100)).padStart(2, "0")
+  );
 }
