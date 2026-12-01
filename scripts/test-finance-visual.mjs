@@ -80,7 +80,11 @@ try {
           .filter({ hasText: "Demonstração sintética" })
           .waitFor();
         if (name !== "empty" && name !== "preparation")
-          await page.getByText("Data de corte desta competência: 2026-12-10", { exact: true }).waitFor();
+          await page
+            .getByText("Data de corte desta competência: 2026-12-10", {
+              exact: true,
+            })
+            .waitFor();
         if (name === "owner") {
           await page
             .getByRole("button", {
@@ -118,9 +122,25 @@ try {
             .waitFor();
         }
         if (name !== "preparation") {
-          const summary = page.getByRole("region", { name: "Resumo financeiro", exact: true });
-          await summary.getByRole("heading", { name: "Obrigações registradas", exact: true }).waitFor();
-          assert.equal(await summary.getByRole("heading", { name: "Receitas avulsas do período", exact: true }).count(), name === "player" ? 0 : 1);
+          const summary = page.getByRole("region", {
+            name: "Resumo financeiro",
+            exact: true,
+          });
+          await summary
+            .getByRole("heading", {
+              name: "Obrigações registradas",
+              exact: true,
+            })
+            .waitFor();
+          assert.equal(
+            await summary
+              .getByRole("heading", {
+                name: "Receitas avulsas do período",
+                exact: true,
+              })
+              .count(),
+            name === "player" ? 0 : 1,
+          );
         }
         if (name === "admin") {
           assert.equal(

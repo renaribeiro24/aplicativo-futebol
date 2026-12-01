@@ -322,3 +322,11 @@ A falha visual esportiva de uma rodada anterior registrou uma requisição inesp
 Não houve Supabase Auth/JWT real, Data API HTTP ou SSR autenticado hospedado de D. Advisors oficiais do Supabase não foram executados sobre esse novo esquema; a revisão isolada de RLS, funções, grants e integridade não substitui esses serviços. A passagem de meia-noite durante espera continua uma limitação explicitamente não exercitada.
 
 D permanece em revisão pelas decisões de vencimento coincidente, constituição após inativação e janela para corte no fim do mês. Elas não foram ativadas por omissão de resposta. As restrições de não executar migrações remotas, e-mails, merge, Production ou E permanecem integrais.
+
+## Consolidação para revisão — 01/12/2026
+
+A rodada 46737671641, no SHA `95b45262789880721d0d5867f7b4f7860cc92517`, aprovou a revisão de banco isolado, lint, typecheck, 634 testes unitários, build e as quatro suítes visuais. A falha global restringiu-se à formatação de três arquivos de interface e teste; o commit de consolidação aplica o resultado canônico do Prettier. O resultado definitivo deve ser consultado no CI do SHA final indicado no PR #5, sem atribuir sucesso antecipadamente.
+
+A interface apresenta a data de corte salva em cada mensalidade, sem inferi-la da configuração atual ou alterar obrigações anteriores. A demonstração visual testa esse dado para gestor e jogador, com registros claramente sintéticos e persistência desabilitada. A matriz financeira cobre cinco cenas por combinação de desktop/celular e claro/escuro, incluindo Proprietário, Administrador, Jogador, vazio e preparação do esquema.
+
+A entrega permanece exclusivamente em `feat/members-financial`, com PR #5 em Draft para `feat/members-guests-history`. As três migrations novas não foram aplicadas remotamente. Os resultados SQL usam sessões autenticadas por claims isoladas e não comprovam JWT real, Data API ou SSR hospedado. As decisões pendentes e os riscos de dependências descritos acima impedem declarar o Incremento D encerrado automaticamente. Não iniciar E.

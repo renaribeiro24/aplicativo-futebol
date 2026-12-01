@@ -117,7 +117,18 @@ export default async function FinanceDemo({
         ]
       : [],
     obligations: [
-      { id: "44444444-4444-4444-8444-444444444444", player: other, name: "Jogador sintético", kind: "monthly", competence: "2026-12-01", cut: "2026-12-10", cycle: id, amount: 8000, due: "2026-12-15", state: "pending" },
+      {
+        id: "44444444-4444-4444-8444-444444444444",
+        player: other,
+        name: "Jogador sintético",
+        kind: "monthly",
+        competence: "2026-12-01",
+        cut: "2026-12-10",
+        cycle: id,
+        amount: 8000,
+        due: "2026-12-15",
+        state: "pending",
+      },
       {
         id: other,
         player: other,

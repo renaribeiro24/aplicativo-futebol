@@ -86,16 +86,30 @@ export function FinancePanel({
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {summaryMetrics.map(([label, count]) => (
             <Card key={label}>
-              <CardHeader><CardTitle><h3>{label}</h3></CardTitle></CardHeader>
-              <CardContent><p className="text-2xl font-semibold [overflow-wrap:anywhere]">{count}</p></CardContent>
+              <CardHeader>
+                <CardTitle>
+                  <h3>{label}</h3>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-2xl font-semibold [overflow-wrap:anywhere]">
+                  {count}
+                </p>
+              </CardContent>
             </Card>
           ))}
           {manager && (
             <Card>
-              <CardHeader><CardTitle><h3>Receitas avulsas do período</h3></CardTitle></CardHeader>
+              <CardHeader>
+                <CardTitle>
+                  <h3>Receitas avulsas do período</h3>
+                </CardTitle>
+              </CardHeader>
               <CardContent className="space-y-2">
                 <p className="text-2xl font-semibold [overflow-wrap:anywhere]">
-                  {revenues ? revenueMoney(revenues.total_cents) : "Consulta indisponível"}
+                  {revenues
+                    ? revenueMoney(revenues.total_cents)
+                    : "Consulta indisponível"}
                 </p>
                 <p className="text-sm text-muted-foreground">
                   Total recebido no filtro consultado. Não é saldo de caixa.
