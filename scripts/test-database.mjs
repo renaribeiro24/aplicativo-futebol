@@ -1,6 +1,5 @@
 import {
   financialReviewSource,
-  financeReviewProposal,
   runFinanceReview,
 } from "./finance-review.mjs";
 import { runMonthlySnapshot } from "./finance-monthly-snapshot.mjs";
@@ -141,6 +140,7 @@ try {
   const financialMigration = migrations.find((name) =>
     name.endsWith("_member_financial.sql"),
   );
+  const closeFixMigration=migrations.find(name=>name.endsWith("_member_financial_close_price_fix.sql"));
   // Apply legacy contract regressions before checking intentionally changed contracts.
   // Apply every migration in order; the new rule preserves unconfigured groups.
   for (const name of migrations) {
@@ -148,7 +148,7 @@ try {
       name === memberMigration ||
       name === managementMigration ||
       name === sportMigration ||
-      name === financialMigration
+      name === financialMigration || name === closeFixMigration
     )
       continue;
     if (memberMigration && name === primaryMigration) {
@@ -223,6 +223,7 @@ try {
           managementMigration,
           sportMigration,
           financialMigration,
+          ...(closeFixMigration?[closeFixMigration]:[]),
         ].map((n) =>
           readFileSync(path.join(root, "supabase/migrations", n), "utf8"),
         );
@@ -240,26 +241,9 @@ try {
             (tested.stderr.match(/NOTICE:\s+ok -/g) ?? []).length +
             " assertions; isolated claims only",
         );
-        for (const proposed of [false, true]) {
-          const inspected = sql(
-            "begin;" +
-              sources.join(";") +
-              ";" +
-              (proposed ? financeReviewProposal(root) : "") +
-              ";" +
-              financialReviewSource(root, tests, proposed) +
-              ";rollback;",
-          );
-          console.log(
-            "FINANCE REVIEW without L " +
-              (proposed
-                ? "proposal PASS"
-                : "baseline KNOWN DEFECT reproduced") +
-              ": " +
-              (inspected.stderr.match(/NOTICE:\s+ok -/g) ?? []).length +
-              " assertions",
-          );
-        }
+        const inspected=sql("begin;"+sources.join(";")+";"+financialReviewSource(root,tests)+";rollback;");
+        console.log("FINANCE D4 without L regression PASS: "+(inspected.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions");
+
       }
       if (
         sql(
@@ -1490,6 +1474,7 @@ try {
     console.log(
       "FINANCE D preservation PASS: existing rows identical and no seeded obligations",
     );
+    if(closeFixMigration)sql("begin;"+readFileSync(path.join(root,"supabase/migrations",closeFixMigration),"utf8")+";commit;");
     const checked = sql(
       readFileSync(
         path.join(root, "tests/database/member-financial.sql"),

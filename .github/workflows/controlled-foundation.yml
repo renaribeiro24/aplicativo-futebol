@@ -22,14 +22,6 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
-      - name: Prepare authorized D4 D5 D6 migration names
-        run: |
-          npx --no-install supabase migration new --help
-          npx --no-install supabase migration new member_financial_close_price_fix
-          sleep 1
-          npx --no-install supabase migration new member_financial_cycles
-          sleep 1
-          npx --no-install supabase migration new member_financial_extra_revenues
       - name: Database-first isolated review
         run: npm run db:test
       - name: Dependency inventory
