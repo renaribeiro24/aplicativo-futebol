@@ -1,5 +1,7 @@
 # Integrantes — Incremento D: gestão financeira e isenções
 
+Estado atual da consolidação D4–D7: **em revisão, não concluída**. As regras do registro original abaixo são históricas quando substituídas pela ratificação de 01/12/2026 e pelos esclarecimentos posteriores. Não há autorização de aplicação remota ou início de E.
+
 ## Escopo e estado
 
 Branch: `feat/members-financial`, criada a partir de C `5d1c4346d57dd57c4f1bf9f5547302b34a7bbedb`. A/B/C e suas evidências foram preservados. Incremento E não iniciado.
@@ -185,6 +187,7 @@ As regras históricas acima foram substituídas, no que indicado, pela instruç�
 ### Migrations novas, somente preparadas
 
 Nomes gerados oficialmente pela Supabase CLI no workflow 46673063667:
+
 - `20261201145653_member_financial_close_price_fix.sql`: integra a correção antes avaliada como proposta. Rejeita fim ausente/nulo/infinito antes de consultar recibo; preserva replay válido. Renova relógio depois da espera de advisory lock e também após a gravação de preço/encerramento, antes de recibo/auditoria, cobrindo esperas posteriores de linha/índice com rollback em caso de passagem de data.
 - `20261201145655_member_financial_cycles.sql`: versões imutáveis de datas por competência; ciclos e coortes consolidados; revisões de modalidade. Mantém os termos e obrigações antigos, sem preenchimento automático.
 - `20261201145656_member_financial_extra_revenues.sql`: receitas recebidas independentes, positivas em centavos, sem jogador obrigatório, somente gestores.
@@ -212,6 +215,7 @@ Proposta ainda NÃO ativada: correção por evento compensatório que referencia
 ### Evidências intermediárias e limites
 
 No SHA `2a2e75af55753c9e417f95f9d28d2fab0714e019`, workflow 46681708743:
+
 - lint, typecheck, 627 testes unitários e build passaram;
 - regressões SQL anteriores, D4 (86 por base) e D5/D6 (45 por base) passaram nas bases com/sem L;
 - o executor novo de calendário não conseguiu inicializar PostgreSQL com relógio congelado; essa prova NÃO passou e está em correção;
@@ -240,3 +244,25 @@ A rodada não é CI final aprovado: PostgreSQL com relógio controlado encerrou 
 A referência opcional de uma Receita Avulsa está limitada, nesta implementação, a integrante permanente do mesmo grupo, inclusive histórico/inativo. Pessoas externas ou convidados ocasionais podem contribuir sem vínculo obrigatório no lançamento; não se cria associação automática de identidade. Ampliação dessa referência depende de modelagem específica.
 
 As tarifas gerais continuam compartilhadas com os integrantes ativos conforme as permissões anteriores; históricos individuais, atores administrativos e receitas permanecem restritos. A leitura administrativa de receitas não se confunde com demonstrativo coletivo para jogadores.
+
+### Inventário atualizado de dependências
+
+O alerta crítico atual é [cross-spawn / execução de batch no Windows](https://github.com/advisories/GHSA-ghv9-86vm-4v8m), distinto dos avisos históricos do relatório B. O advisory indica correção fora de `>=7.0.0 <7.1.0`. O CI e a implantação Vercel usam Linux, reduzindo esse vetor específico, mas isso não elimina risco no desenvolvimento Windows nem significa aceite automático.
+
+| Pacote/cadeia | Severidade atual | Alcance e correção indicada |
+| --- | --- | --- |
+| cross-spawn | Crítica | ESLint/execa/SDK MCP de ferramentas; avaliar 7.1.0 ou superior fora da faixa afetada, sem override incompatível. Não executar batch com entrada não confiável no Windows. |
+| body-parser | Alta | Express do SDK de ferramentas; correção indicada em 2.4.0. Não expor servidores dessas ferramentas a entradas externas. |
+| @hono/node-server | Moderada | SDK MCP de desenvolvimento; versão corrigida indicada 2.1.6. |
+| hono | Moderada | SDK MCP de desenvolvimento; versão corrigida indicada 4.13.16. |
+| @ts-morph/common, ts-morph, minimatch, shadcn | Moderada (4 pacotes) | Geração/análise de código e CLI; npm indica shadcn 4.23.1 como caminho de correção. Validar o lock resolvido e o funcionamento da CLI antes de atualizar. |
+| @typescript-eslint/eslint-plugin, parser, type-utils, typescript-estree, utils e typescript-eslint | Moderada (6 pacotes) | Cadeia de eslint-config-next, análise estática de código; atualização compatível indicada pelo npm, a resolver e testar em manutenção dedicada. |
+| fast-uri | Moderada | AJV das ferramentas; atualizar fora da faixa afetada indicada no JSON do audit, sem presumir compatibilidade de override. |
+
+Os 15 pacotes afetados estão marcados dev no lock inspecionado e o inventário omitindo dev retorna zero. Não são importados pelos novos módulos de aplicação. Isso não torna a cadeia de build segura por definição: CLI/lint devem operar apenas em checkout e entradas confiáveis, com CI descartável, sem segredos e sem credenciais persistidas. Rever antes de integração/publicação, ao usar Windows ou entradas não confiáveis, e a cada manutenção de dependências. Nenhuma dependência foi atualizada nesta consolidação; nenhum risco residual foi aceito em nome do responsável.
+
+### Observação da rodada 46685995033
+
+A análise SQL identificou corrupção textual na geração de um patch contendo expressão regular, antes de sua aplicação ao banco descartável. O patch foi refeito a partir das três migrations válidas do SHA `9caf8b9`, usando substituição literal segura. As migrations originais A/B/C/D e os bancos remotos continuam preservados. A revalidação de preços também ocorre após recibo/auditoria para cobrir esperas internas posteriores à gravação.
+
+O resultado final deve ser conferido no workflow do SHA entregue. Aprovações de rodadas anteriores não substituem esse resultado.

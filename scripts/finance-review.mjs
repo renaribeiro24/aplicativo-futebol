@@ -26,7 +26,10 @@ select pg_temp.denied(format('select public.finance_command(''close_price'',%L,g
   const relative = `
 select pg_temp.denied(format('select public.finance_command(''close_price'',%L,gen_random_uuid(),%L::jsonb)',:'gb',jsonb_build_object('id',:'review_price'::jsonb->>'id','until','tomorrow')),'23514','D4: relative date keywords are not explicit calendar dates');
 `;
-  review = review.replace("-- NULL_CLOSURE_ASSERTION", () => check + malformed + relative);
+  review = review.replace(
+    "-- NULL_CLOSURE_ASSERTION",
+    () => check + malformed + relative,
+  );
   return base.replace(marker, () => review + "\n" + marker);
 }
 export function runFinanceReview({ root, sql }) {

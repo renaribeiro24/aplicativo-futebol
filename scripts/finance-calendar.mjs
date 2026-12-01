@@ -129,9 +129,9 @@ export async function runFinancialCalendar({
       docker([
         "run",
         "--detach",
-          "--user",
-      "postgres",
-      "--network",
+        "--user",
+        "postgres",
+        "--network",
         "none",
         "--name",
         name,
@@ -222,7 +222,20 @@ export async function runFinancialCalendar({
         }) +
         "commit;",
     );
-    local(session(803)+rpc("mode_set",g,{id:member(1203),type:"casual",from:"2026-12-10"})+rpc("mode_set",g,{id:member(1203),type:"monthly",from:"2026-12-10"})+"commit;");
+    local(
+      session(803) +
+        rpc("mode_set", g, {
+          id: member(1203),
+          type: "casual",
+          from: "2026-12-10",
+        }) +
+        rpc("mode_set", g, {
+          id: member(1203),
+          type: "monthly",
+          from: "2026-12-10",
+        }) +
+        "commit;",
+    );
     assert(
       last(
         local(
@@ -252,31 +265,96 @@ export async function runFinancialCalendar({
     phase = await start("2026-12-20 15:00:00.000000");
     local = phase.local;
 
-    const race=async(commands,label)=>{
-      const lock=holdGroupLock(g,phase.name);
+    const race = async (commands, label) => {
+      const lock = holdGroupLock(g, phase.name);
       await lock.ready;
-      const jobs=commands.map(command=>sqlAsync(command,phase.name));
-      let queued=false;
-      for(let i=0;i<40;i++){
-        if(last(local("select count(*)>=2 from pg_stat_activity where wait_event_type='Lock'and query like'%public.finance_command%';"))==="t"){queued=true;break;}
+      const jobs = commands.map((command) => sqlAsync(command, phase.name));
+      let queued = false;
+      for (let i = 0; i < 40; i++) {
+        if (
+          last(
+            local(
+              "select count(*)>=2 from pg_stat_activity where wait_event_type='Lock'and query like'%public.finance_command%';",
+            ),
+          ) === "t"
+        ) {
+          queued = true;
+          break;
+        }
         await sleep(25);
       }
       lock.finish();
-      const results=await Promise.all(jobs);
-      const released=await lock.done;
-      assert(queued&&released.code===0&&results.every(r=>r.code===0),label);
+      const results = await Promise.all(jobs);
+      const released = await lock.done;
+      assert(
+        queued && released.code === 0 && results.every((r) => r.code === 0),
+        label,
+      );
     };
-    await race([
-      session(801)+rpc("cycle_close",g,{competence:"2026-12-01"})+"commit;",
-      session(803)+rpc("mode_set",g,{id:member(1204),type:"monthly",from:"2026-12-20"})+"commit;"
-    ],"cycle close and late modality serialize under real group-lock contention");
-    await race([
-      session(801)+rpc("issue_monthly",g,{player:player(1201),competence:"2026-12-01"})+"commit;",
-      session(803)+rpc("issue_monthly",g,{player:player(1201),competence:"2026-12-01"})+"commit;"
-    ],"two managers constitute one monthly obligation under verified contention");
-    const monthlyRollback=randomUUID();
-    const abortedMonthly=local(session(801)+rpc("issue_monthly",g,{player:player(1202),competence:"2026-12-01"},monthlyRollback)+"select 1/0;commit;",true);
-    assert(abortedMonthly.status!==0&&last(local("select count(*)=0 from private.finance_receipts where request="+q(monthlyRollback)+";"))==="t"&&last(local("select count(*)=0 from private.financial_obligations where group_id="+q(g)+"and player_id="+q(player(1202))+";"))==="t","monthly obligation and receipt roll back together");
+    await race(
+      [
+        session(801) +
+          rpc("cycle_close", g, { competence: "2026-12-01" }) +
+          "commit;",
+        session(803) +
+          rpc("mode_set", g, {
+            id: member(1204),
+            type: "monthly",
+            from: "2026-12-20",
+          }) +
+          "commit;",
+      ],
+      "cycle close and late modality serialize under real group-lock contention",
+    );
+    await race(
+      [
+        session(801) +
+          rpc("issue_monthly", g, {
+            player: player(1201),
+            competence: "2026-12-01",
+          }) +
+          "commit;",
+        session(803) +
+          rpc("issue_monthly", g, {
+            player: player(1201),
+            competence: "2026-12-01",
+          }) +
+          "commit;",
+      ],
+      "two managers constitute one monthly obligation under verified contention",
+    );
+    const monthlyRollback = randomUUID();
+    const abortedMonthly = local(
+      session(801) +
+        rpc(
+          "issue_monthly",
+          g,
+          { player: player(1202), competence: "2026-12-01" },
+          monthlyRollback,
+        ) +
+        "select 1/0;commit;",
+      true,
+    );
+    assert(
+      abortedMonthly.status !== 0 &&
+        last(
+          local(
+            "select count(*)=0 from private.finance_receipts where request=" +
+              q(monthlyRollback) +
+              ";",
+          ),
+        ) === "t" &&
+        last(
+          local(
+            "select count(*)=0 from private.financial_obligations where group_id=" +
+              q(g) +
+              "and player_id=" +
+              q(player(1202)) +
+              ";",
+          ),
+        ) === "t",
+      "monthly obligation and receipt roll back together",
+    );
 
     for (let n = 1201; n <= 1203; n++) {
       const command = rpc(

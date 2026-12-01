@@ -65,8 +65,10 @@ function sql(text) {
   return docker(sqlArgs, text);
 }
 function sqlAsync(text, target = container) {
-  if(!target.startsWith("futebol-db-test-"))throw Error("Disposable target required");
-  const targetArgs=[...sqlArgs];targetArgs[2]=target;
+  if (!target.startsWith("futebol-db-test-"))
+    throw Error("Disposable target required");
+  const targetArgs = [...sqlArgs];
+  targetArgs[2] = target;
   return new Promise((resolve, reject) => {
     const child = spawn("docker", [...dockerArgs, ...targetArgs], {
       cwd: root,
@@ -87,21 +89,57 @@ function sqlAsync(text, target = container) {
   });
 }
 
-function holdGroupLock(group,target){
- if(!target.startsWith("futebol-db-test-")||!/^[0-9a-f-]{36}$/.test(group))throw Error("Disposable lock required");
- const args=[...sqlArgs];args[2]=target;
- const child=spawn("docker",[...dockerArgs,...args],{cwd:root,env,stdio:["pipe","pipe","pipe"]});
- let output="",stderr="",readyResolve,readyReject,timer;
- const ready=new Promise((resolve,reject)=>{readyResolve=resolve;readyReject=reject;});
- const done=new Promise((resolve,reject)=>{
- child.stdout.on("data",v=>{output+=v;if(output.includes("BORAFUTE_GROUP_LOCKED")){clearTimeout(timer);readyResolve();}});
- child.stderr.on("data",v=>{stderr+=v;});
- child.on("error",e=>{readyReject(e);reject(e);});
- child.on("close",code=>{clearTimeout(timer);if(!output.includes("BORAFUTE_GROUP_LOCKED"))readyReject(Error(stderr||"Lock session closed"));resolve({code,stdout:output,stderr});});
- });
- timer=setTimeout(()=>{child.stdin.end("rollback;\n");readyReject(Error("Disposable group lock timed out"));},10000);
- child.stdin.write("begin;select 1 from public.groups where id='"+group+"'for update;\n\\echo BORAFUTE_GROUP_LOCKED\n");
- return{ready,done,finish:()=>child.stdin.end("commit;\n")};
+function holdGroupLock(group, target) {
+  if (!target.startsWith("futebol-db-test-") || !/^[0-9a-f-]{36}$/.test(group))
+    throw Error("Disposable lock required");
+  const args = [...sqlArgs];
+  args[2] = target;
+  const child = spawn("docker", [...dockerArgs, ...args], {
+    cwd: root,
+    env,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  let output = "",
+    stderr = "",
+    readyResolve,
+    readyReject,
+    timer;
+  const ready = new Promise((resolve, reject) => {
+    readyResolve = resolve;
+    readyReject = reject;
+  });
+  const done = new Promise((resolve, reject) => {
+    child.stdout.on("data", (v) => {
+      output += v;
+      if (output.includes("BORAFUTE_GROUP_LOCKED")) {
+        clearTimeout(timer);
+        readyResolve();
+      }
+    });
+    child.stderr.on("data", (v) => {
+      stderr += v;
+    });
+    child.on("error", (e) => {
+      readyReject(e);
+      reject(e);
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (!output.includes("BORAFUTE_GROUP_LOCKED"))
+        readyReject(Error(stderr || "Lock session closed"));
+      resolve({ code, stdout: output, stderr });
+    });
+  });
+  timer = setTimeout(() => {
+    child.stdin.end("rollback;\n");
+    readyReject(Error("Disposable group lock timed out"));
+  }, 10000);
+  child.stdin.write(
+    "begin;select 1 from public.groups where id='" +
+      group +
+      "'for update;\n\\echo BORAFUTE_GROUP_LOCKED\n",
+  );
+  return { ready, done, finish: () => child.stdin.end("commit;\n") };
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -1635,7 +1673,7 @@ try {
     );
   }
   if (cycleMigration && revenueMigration)
-    await runConsolidationConcurrency({sql,sqlAsync,sleep,randomUUID});
+    await runConsolidationConcurrency({ sql, sqlAsync, sleep, randomUUID });
   if (cycleMigration && revenueMigration)
     await runFinancialCalendar({
       docker,
