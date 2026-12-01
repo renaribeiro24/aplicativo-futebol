@@ -109,4 +109,36 @@ select pg_temp.ok((select count(*)=0 from private.financial_obligations where gr
 select pg_temp.denied(format('update private.extra_revenues set description=''changed'' where group_id=%L',:'ga'),'42501','even privileged update cannot rewrite revenue');
 select pg_temp.denied(format('delete from private.extra_revenues where group_id=%L',:'ga'),'42501','no destructive revenue deletion');
 select pg_temp.denied(format('delete from private.financial_mode_events where group_id=%L',:'ga'),'42501','mode journal immutable');
+
+-- Post-D5 regressions: permanent/occasional charges use modality AT the match, not current UI state.
+set session authorization authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000701',true);
+select public.finance_command('price',:'ga',gen_random_uuid(),jsonb_build_object('from',:'today','monthly_enabled',false,'monthly_amount_cents',null,'casual_enabled',true,'casual_amount_cents',2500));
+select public.finance_command('guest_price',:'ga',gen_random_uuid(),jsonb_build_object('from',:'today','amount',3500));
+insert into public.matches(group_id,title,starts_at,ends_at,capacity)values(:'ga','Synthetic post-D5 first match',clock_timestamp(),clock_timestamp()+interval'1 hour',5)returning id as m1 \gset
+insert into public.match_attendance(group_id,match_id,player_id,status)values(:'ga',:'m1',:'player','confirmed')returning id as a1 \gset
+insert into public.match_attendance(group_id,match_id,player_id,status)values(:'ga',:'m1',:'adminplayer','confirmed')returning id as a2 \gset
+select public.sport_command('quick',:'ga',:'m1',gen_random_uuid(),'{"name":"Synthetic post-D5 occasional"}') as occasional \gset
+select public.sport_command('complete',:'ga',:'m1',gen_random_uuid());
+select pg_temp.denied(format('select public.finance_command(''issue_match'',%L,gen_random_uuid(),%L::jsonb)',:'ga',jsonb_build_object('match',:'m1','attendance',:'a2','kind','casual','due',:'today')),'23514','monthly at match time is not automatically billed as casual');
+select public.finance_command('issue_match',:'ga',gen_random_uuid(),jsonb_build_object('match',:'m1','attendance',:'a1','kind','casual','due',:'today')) as casual1 \gset
+select public.finance_command('issue_match',:'ga',gen_random_uuid(),jsonb_build_object('match',:'m1','attendance',:'occasional'::jsonb->>'id','kind','guest','due',:'today')) as guest1 \gset
+select pg_temp.ok(public.finance_command('issue_match',:'ga',gen_random_uuid(),jsonb_build_object('match',:'m1','attendance',:'occasional'::jsonb->>'id','kind','guest','due',:'today'))=:'guest1'::jsonb,'post-D5 guest participation remains idempotent');
+
+select pg_temp.ok(
+ (select x->>'amount'='2500'from jsonb_array_elements(public.finance_command('data',:'ga')->'obligations')x where x->>'id'=:'casual1'::jsonb->>'id')and
+ (select x->>'amount'='3500'from jsonb_array_elements(public.finance_command('data',:'ga')->'obligations')x where x->>'id'=:'guest1'::jsonb->>'id'),
+ 'post-D5 legacy casual and occasional participants retain independent exact prices');
+select public.finance_command('mode_set',:'ga',gen_random_uuid(),jsonb_build_object('id',:'am','type','casual','from',:'today'));
+select pg_temp.denied(format('select public.finance_command(''issue_match'',%L,gen_random_uuid(),%L::jsonb)',:'ga',jsonb_build_object('match',:'m1','attendance',:'a2','kind','casual','due',:'today')),'23514','later casual revision does not reclassify earlier monthly participation');
+insert into public.matches(group_id,title,starts_at,ends_at,capacity)values(:'ga','Synthetic post-D5 revised match',clock_timestamp(),clock_timestamp()+interval'1 hour',5)returning id as m2 \gset
+insert into public.match_attendance(group_id,match_id,player_id,status)values(:'ga',:'m2',:'adminplayer','confirmed')returning id as a3 \gset
+select public.sport_command('complete',:'ga',:'m2',gen_random_uuid());
+select public.finance_command('issue_match',:'ga',gen_random_uuid(),jsonb_build_object('match',:'m2','attendance',:'a3','kind','casual','due',:'today')) as casual2 \gset
+select pg_temp.ok((select x->>'amount'='2500'from jsonb_array_elements(public.finance_command('data',:'ga')->'obligations')x where x->>'id'=:'casual2'::jsonb->>'id'),'explicit current casual revision uses exact match price');
+reset session authorization;
+select pg_temp.ok((select term_id is null and mode_event_id is not null from private.financial_obligations where id=(:'casual2'::jsonb->>'id')::uuid),'new casual charge preserves journal source instead of fabricating a legacy term');
+select pg_temp.ok((select count(*)=3 from private.financial_obligations where group_id=:'ga'),'rejected/repeated match commands create no duplicate debt');
+select pg_temp.ok((select count(*)=0 from public.group_members where group_id=:'ga'and player_id=(:'occasional'::jsonb->>'player')::uuid),'occasional billing does not admit a permanent member');
+
 rollback;

@@ -454,30 +454,168 @@ export async function runFinancialCalendar({
     );
 
     // Existing debt is preserved; a retired period's future modality/exemption never migrates.
-    const oldPeriod=last(local("select participation_period_id from private.financial_obligations where group_id="+q(g)+"and player_id="+q(player(1201))+"and competence='2026-12-01';"));
-    const oldDebt=last(local("select id from private.financial_obligations where group_id="+q(g)+"and player_id="+q(player(1201))+"and competence='2026-12-01';"));
-    const oldMember=member(1201);
-    local(session(801)+rpc("exempt_period",g,{player:player(1201),kind:"monthly",starts:"2027-01-01T00:00:00-03:00"})+
-      "select public.set_member_status("+q(g)+","+q(oldMember)+",'inactive');commit;");
-    const inactiveRead=local(session(1201)+rpc("data",g)+"commit;",true);
-    assert(inactiveRead.status!==0&&inactiveRead.stderr.includes("Financial access denied"),"inactivation blocks private financial access");
-    const directReturn=local(session(801)+"select public.set_member_status("+q(g)+","+q(oldMember)+",'active');commit;",true);
-    assert(directReturn.status!==0&&directReturn.stderr.includes("New invitation acceptance required"),"direct reactivation remains forbidden");
-    snapshot=dump(phase.name);
-    phase=await start("2026-12-20 15:00:01.000000");local=phase.local;
-    const invitationToken=randomUUID().replaceAll("-","").repeat(2);
-    local(session(801)+"select public.member_command('create_invitation',"+q(g)+",gen_random_uuid(),"+q(JSON.stringify({email:"calendar-1201@example.invalid",token_hash:invitationToken,delivery:"manual"}))+"::jsonb);commit;");
-    local(session(1201)+"select public.member_command('accept',null,gen_random_uuid(),"+q(JSON.stringify({kind:"individual",token_hash:invitationToken}))+"::jsonb);commit;");
-    const returned=JSON.parse(last(local(session(1201)+rpc("data",g)+"commit;")));
-    assert(returned.currentModes[0].type==="casual"&&returned.obligations.some(o=>o.id===oldDebt)&&fingerprint()===original,"return is casual, with original identity and debt preserved");
-    assert(returned.exemptions.length===1&&returned.exemptions[0].scopeCurrent===false&&returned.modeHistory.length>0&&returned.modeHistory.every(e=>e.scopeCurrent===false),"old exemption and future modality are labeled as retired-period history");
-    const memberProjection=JSON.parse(last(local(session(1201)+"select public.member_command('data',"+q(g)+");commit;")));
-    const self=memberProjection.members.find(m=>m.id===oldMember);
-    assert(self.billing==="casual"&&self.terms.some(t=>t.revision&&t.periodClosed&&t.type==="monthly"&&t.from==="2027-01-01"),"member projection cannot present retired future monthly revision as the returned member current mode");
-    assert(last(local("select count(*)=2 and count(*)filter(where ended_at is null)=1 from public.member_participation_periods where group_id="+q(g)+"and player_id="+q(player(1201))+";"))==="t"&&last(local("select count(*)=1 from public.players where user_id="+q(uid(1201))+";"))==="t","return opens one new participation period without duplicating player identity");
-    const debtReplay=JSON.parse(last(local(session(801)+rpc("issue_monthly",g,{player:player(1201),competence:"2026-12-01"})+"commit;")));
-    assert(debtReplay.id===oldDebt,"return cannot duplicate an already constituted competence");
-    assert(last(local("select ended_at is not null from public.member_participation_periods where id="+q(oldPeriod)+";"))==="t","original participation period remains auditable");
+    const oldPeriod = last(
+      local(
+        "select participation_period_id from private.financial_obligations where group_id=" +
+          q(g) +
+          "and player_id=" +
+          q(player(1201)) +
+          "and competence='2026-12-01';",
+      ),
+    );
+    const oldDebt = last(
+      local(
+        "select id from private.financial_obligations where group_id=" +
+          q(g) +
+          "and player_id=" +
+          q(player(1201)) +
+          "and competence='2026-12-01';",
+      ),
+    );
+    const oldMember = member(1201);
+    local(
+      session(801) +
+        rpc("exempt_period", g, {
+          player: player(1201),
+          kind: "monthly",
+          starts: "2027-01-01T00:00:00-03:00",
+        }) +
+        "select public.set_member_status(" +
+        q(g) +
+        "," +
+        q(oldMember) +
+        " ,'suspended');commit;",
+    );
+    const inactiveRead = local(
+      session(1201) + rpc("data", g) + "commit;",
+      true,
+    );
+    assert(
+      inactiveRead.status !== 0 &&
+        inactiveRead.stderr.includes("Financial access denied"),
+      "inactivation blocks private financial access",
+    );
+    const directReturn = local(
+      session(801) +
+        "select public.set_member_status(" +
+        q(g) +
+        "," +
+        q(oldMember) +
+        ",'active');commit;",
+      true,
+    );
+    assert(
+      directReturn.status !== 0 &&
+        directReturn.stderr.includes("Retorno exige novo convite e aceite"),
+      "direct reactivation remains forbidden",
+    );
+    snapshot = dump(phase.name);
+    phase = await start("2026-12-20 15:00:01.000000");
+    local = phase.local;
+    const invitationToken = randomUUID().replaceAll("-", "").repeat(2);
+    local(
+      session(801) +
+        "select public.member_command('create_invitation'," +
+        q(g) +
+        ",gen_random_uuid()," +
+        q(
+          JSON.stringify({
+            email: "calendar-1201@example.invalid",
+            token_hash: invitationToken,
+            delivery: "manual",
+          }),
+        ) +
+        "::jsonb);commit;",
+    );
+    local(
+      session(1201) +
+        "select public.member_command('accept',null,gen_random_uuid()," +
+        q(JSON.stringify({ kind: "individual", token_hash: invitationToken })) +
+        "::jsonb);commit;",
+    );
+    const returned = JSON.parse(
+      last(local(session(1201) + rpc("data", g) + "commit;")),
+    );
+    assert(
+      returned.currentModes[0].type === "casual" &&
+        returned.obligations.some((o) => o.id === oldDebt) &&
+        fingerprint() === original,
+      "return is casual, with original identity and debt preserved",
+    );
+    assert(
+      returned.exemptions.length === 1 &&
+        returned.exemptions[0].scopeCurrent === false &&
+        returned.modeHistory.length > 0 &&
+        returned.modeHistory.every((e) => e.scopeCurrent === false),
+      "old exemption and future modality are labeled as retired-period history",
+    );
+    const memberProjection = JSON.parse(
+      last(
+        local(
+          session(1201) +
+            "select public.member_command('data'," +
+            q(g) +
+            ");commit;",
+        ),
+      ),
+    );
+    const self = memberProjection.members.find((m) => m.id === oldMember);
+    assert(
+      self.billing === "casual" &&
+        self.terms.some(
+          (t) =>
+            t.revision &&
+            t.periodClosed &&
+            t.type === "monthly" &&
+            t.from === "2027-01-01",
+        ),
+      "member projection cannot present retired future monthly revision as the returned member current mode",
+    );
+    assert(
+      last(
+        local(
+          "select count(*)=2 and count(*)filter(where ended_at is null)=1 from public.member_participation_periods where group_id=" +
+            q(g) +
+            "and player_id=" +
+            q(player(1201)) +
+            ";",
+        ),
+      ) === "t" &&
+        last(
+          local(
+            "select count(*)=1 from public.players where user_id=" +
+              q(uid(1201)) +
+              ";",
+          ),
+        ) === "t",
+      "return opens one new participation period without duplicating player identity",
+    );
+    const debtReplay = JSON.parse(
+      last(
+        local(
+          session(801) +
+            rpc("issue_monthly", g, {
+              player: player(1201),
+              competence: "2026-12-01",
+            }) +
+            "commit;",
+        ),
+      ),
+    );
+    assert(
+      debtReplay.id === oldDebt,
+      "return cannot duplicate an already constituted competence",
+    );
+    assert(
+      last(
+        local(
+          "select ended_at is not null from public.member_participation_periods where id=" +
+            q(oldPeriod) +
+            ";",
+        ),
+      ) === "t",
+      "original participation period remains auditable",
+    );
     const req = randomUUID();
     const aborted = local(
       session(803) +
@@ -565,15 +703,54 @@ export async function runFinancialCalendar({
     );
 
     // A new, explicit post-return modality takes effect now, never from the retired plan.
-    local(session(801)+rpc("mode_set",g,{id:member(1201),type:"monthly",from:"2027-01-16"})+"commit;");
-    const lateNewPeriod=local(session(801)+rpc("issue_monthly",g,{player:player(1201),competence:"2027-01-01"})+"commit;",true);
-    assert(lateNewPeriod.status!==0&&lateNewPeriod.stderr.includes("Not eligible at inclusive cutoff"),"late post-return monthly change cannot reopen the consolidated January cohort");
-    snapshot=dump(phase.name);
-    phase=await start("2027-02-16 15:00:00.000000");local=phase.local;
-    local(session(803)+rpc("issue_monthly",g,{player:player(1201),competence:"2027-02-01"})+"commit;");
-    const freshPeriod=JSON.parse(last(local(session(1201)+rpc("data",g)+"commit;")));
-    const feb=freshPeriod.obligations.find(o=>o.competence==="2027-02-01");
-    assert(feb&&feb.amount===9000&&feb.state==="pending"&&freshPeriod.obligations.filter(o=>o.kind==="monthly").length===2,"new period monthly obligation does not inherit old exemption or create a duplicate old competence");
+    local(
+      session(801) +
+        rpc("mode_set", g, {
+          id: member(1201),
+          type: "monthly",
+          from: "2027-01-16",
+        }) +
+        "commit;",
+    );
+    const lateNewPeriod = local(
+      session(801) +
+        rpc("issue_monthly", g, {
+          player: player(1201),
+          competence: "2027-01-01",
+        }) +
+        "commit;",
+      true,
+    );
+    assert(
+      lateNewPeriod.status !== 0 &&
+        lateNewPeriod.stderr.includes("Not eligible at inclusive cutoff"),
+      "late post-return monthly change cannot reopen the consolidated January cohort",
+    );
+    snapshot = dump(phase.name);
+    phase = await start("2027-02-16 15:00:00.000000");
+    local = phase.local;
+    local(
+      session(803) +
+        rpc("issue_monthly", g, {
+          player: player(1201),
+          competence: "2027-02-01",
+        }) +
+        "commit;",
+    );
+    const freshPeriod = JSON.parse(
+      last(local(session(1201) + rpc("data", g) + "commit;")),
+    );
+    const feb = freshPeriod.obligations.find(
+      (o) => o.competence === "2027-02-01",
+    );
+    assert(
+      feb &&
+        feb.amount === 9000 &&
+        feb.state === "pending" &&
+        freshPeriod.obligations.filter((o) => o.kind === "monthly").length ===
+          2,
+      "new period monthly obligation does not inherit old exemption or create a duplicate old competence",
+    );
     assert(sourceHash() === before, "original disposable source unchanged");
     console.log(
       "FINANCE CALENDAR process-clock tests completed; NOT real JWT or hosted evidence",
