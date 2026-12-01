@@ -288,16 +288,30 @@ describe("D5/D6 server validation", () => {
 
 describe("price authorization before RPC", () => {
   it.each(["price", "close_price", "guest_price", "close_guest_price"])(
-    "rejects an admin pretending to be owner for %s", async (op) => {
+    "rejects an admin pretending to be owner for %s",
+    async (op) => {
       m.managed.mockResolvedValue({ group: { id }, role: "admin" });
-      const result = await financeAction("synthetic", {}, form({op,role:"owner"}));
+      const result = await financeAction(
+        "synthetic",
+        {},
+        form({ op, role: "owner" }),
+      );
       expect(result.error).toContain("Proprietário");
       expect(m.rpc).not.toHaveBeenCalled();
     },
   );
   it("keeps admin cycle dates available", async () => {
     m.managed.mockResolvedValue({ group: { id }, role: "admin" });
-    const result = await financeAction("synthetic", {}, form({op:"cycle_set",competence:"2027-01-01",cut_day:"10",due_day:"15"}));
+    const result = await financeAction(
+      "synthetic",
+      {},
+      form({
+        op: "cycle_set",
+        competence: "2027-01-01",
+        cut_day: "10",
+        due_day: "15",
+      }),
+    );
     expect(result.message).toBeTruthy();
     expect(m.rpc).toHaveBeenCalled();
   });

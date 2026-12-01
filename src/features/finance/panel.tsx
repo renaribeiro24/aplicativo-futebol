@@ -17,6 +17,7 @@ import {
   items,
   text,
   money,
+  revenueMoney,
   category,
   operationLabel,
 } from "./view";
@@ -38,7 +39,13 @@ export function FinancePanel({
   const [kindFilter, setKindFilter] = useState("");
   const [memberFilter, setMemberFilter] = useState("");
   const [competence, setCompetence] = useState("");
-  const obligations = items(data.obligations).filter(
+  const allObligations = items(data.obligations);
+  const summaryMetrics = [
+    ["Obrigações registradas", allObligations.length],
+    ["Pendentes", allObligations.filter((o) => o.state === "pending").length],
+    ["Isentas", allObligations.filter((o) => o.state === "exempt").length],
+  ] as const;
+  const obligations = allObligations.filter(
     (o) =>
       (!stateFilter || o.state === stateFilter) &&
       (!kindFilter || o.kind === kindFilter) &&
@@ -74,6 +81,30 @@ export function FinancePanel({
           </Link>
         )}
       </header>
+      <section aria-label="Resumo financeiro" className="space-y-3">
+        <h2 className="text-xl font-semibold">Resumo financeiro</h2>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {summaryMetrics.map(([label, count]) => (
+            <Card key={label}>
+              <CardHeader><CardTitle><h3>{label}</h3></CardTitle></CardHeader>
+              <CardContent><p className="text-2xl font-semibold [overflow-wrap:anywhere]">{count}</p></CardContent>
+            </Card>
+          ))}
+          {manager && (
+            <Card>
+              <CardHeader><CardTitle><h3>Receitas avulsas do período</h3></CardTitle></CardHeader>
+              <CardContent className="space-y-2">
+                <p className="text-2xl font-semibold [overflow-wrap:anywhere]">
+                  {revenues ? revenueMoney(revenues.total_cents) : "Consulta indisponível"}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  Total recebido no filtro consultado. Não é saldo de caixa.
+                </p>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </section>
       <FinancialCycles data={data} slug={slug} demo={demo} />
       <ExtraRevenues data={data} revenues={revenues} slug={slug} demo={demo} />
       {owner && (

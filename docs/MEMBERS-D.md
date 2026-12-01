@@ -294,3 +294,31 @@ A precisão da entrada no teste de calendário foi de um segundo; o snapshot do 
 D4 está integrado e D5/D6 estão implementados e validados nos cenários isolados acima. **O Incremento D ampliado permanece aberto**, aguardando as três decisões de produto registradas (vencimento coincidente, inativação após o corte e janela para corte no fim do mês), revisão dos riscos residuais e a confirmação do CI do SHA final publicado.
 
 Sem JWT real, Data API hospedada ou SSR autenticado homologados para D. Nenhuma migration remota, dados reais, Resend, Auth hospedado, DNS, Production, merge, develop/main ou Incremento E foi alterado/iniciado por esta execução.
+
+## Complemento de retorno, partidas e autorização — 01/12/2026
+
+A rodada 46735435103, SHA `4fb6f4135d2f509c03d56fa9ca9cf7df18e1b2fc`, passou banco isolado, lint, typecheck, 634 testes unitários, build e as quatro suítes visuais. O resultado global ainda era falha exclusivamente pela formatação de dois testes. As verificações abaixo não são apresentadas como homologação hospedada.
+
+A suíte SQL de D5/D6 passou 56 verificações em cada base, com/sem L, incluindo regressões posteriores à instalação do diário de modalidades: classificação vigente na partida, impossibilidade de cobrar como Avulso uma participação ocorrida como Mensalista, cobrança em partida posterior à alteração para Avulso, referência ao evento correto, preços independentes de Avulso/convidado, idempotência e ausência de admissão permanente por cobrança ocasional.
+
+O calendário controlado passou 29 checkpoints. Além das datas, concorrência e rollback anteriores, comprovou inativação pelo status real suspended (Inativo), bloqueio financeiro inclusive de ex-administrador, recusa de reativação direta, retorno por novo convite individual manual e aceite, novo período com papel player e modalidade casual, preservação da identidade/dívida anterior e unicidade da competência.
+
+Uma revisão futura de modalidade e uma isenção do período encerrado permaneceram no histórico, mas não foram reaplicadas ao retorno. Após uma nova alteração explícita para Mensalista depois do corte de janeiro, a primeira mensalidade do novo período foi constituída em fevereiro, sem herdar a isenção antiga. A dívida de dezembro permaneceu intacta. São fixtures sintéticas; nenhum usuário hospedado foi criado ou alterado.
+
+As projeções e telas agora identificam revisões e isenções de períodos encerrados, evitando que seu histórico pareça uma configuração ativa do novo período. Os registros originais continuam preservados. O diário ordena revisões simultâneas por sequência, sem duplicar modalidade efetiva ou eventos.
+
+Preços possuem verificação explícita de Proprietário no Server Action, além da autoridade final no banco; um papel owner enviado no formulário não substitui o papel lido do servidor. Administradores continuam autorizados a configurar datas, modalidades e receitas, sem alterar valores.
+
+O resumo financeiro apresenta obrigações registradas, pendentes e isentas. Gestores também consultam o total de receitas avulsas do período filtrado, identificado como distinto de saldo de caixa. Para jogadores, os dados e contadores são exclusivamente individuais; receitas administrativas não são carregadas.
+
+### Compatibilidade e limites preservados
+
+Classificações antigas não são reescritas para permitir a alteração atual: as projeções RPC combinam os registros antigos e o diário auditado. Leitores legados diretos de member_billing_terms devem adotar a projeção canônica antes de uma implantação futura desse modelo. A aplicação remota depende de avaliação coordenada de esquema/aplicação; não está autorizada por esta entrega.
+
+Os números de npm audit referem-se ao lockfile desta branch: 15 avisos de desenvolvimento e zero em omit=dev. Não são um diagnóstico da versão publicada no domínio, que não foi atualizada. Nenhum pacote foi atualizado indiscriminadamente e não há aceite presumido dos riscos.
+
+A falha visual esportiva de uma rodada anterior registrou uma requisição inesperada sem caminho, portanto sua causa histórica não foi recuperada. O executor ganhou diagnóstico sanitizado de método, tipo e caminho local, sem query, headers ou payload. A lista de requisições permitidas não foi ampliada; as rodadas seguintes passaram.
+
+Não houve Supabase Auth/JWT real, Data API HTTP ou SSR autenticado hospedado de D. Advisors oficiais do Supabase não foram executados sobre esse novo esquema; a revisão isolada de RLS, funções, grants e integridade não substitui esses serviços. A passagem de meia-noite durante espera continua uma limitação explicitamente não exercitada.
+
+D permanece em revisão pelas decisões de vencimento coincidente, constituição após inativação e janela para corte no fim do mês. Elas não foram ativadas por omissão de resposta. As restrições de não executar migrações remotas, e-mails, merge, Production ou E permanecem integrais.

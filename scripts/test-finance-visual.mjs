@@ -115,6 +115,11 @@ try {
             })
             .waitFor();
         }
+        if (name !== "preparation") {
+          const summary = page.getByRole("region", { name: "Resumo financeiro", exact: true });
+          await summary.getByRole("heading", { name: "Obrigações registradas", exact: true }).waitFor();
+          assert.equal(await summary.getByRole("heading", { name: "Receitas avulsas do período", exact: true }).count(), name === "player" ? 0 : 1);
+        }
         if (name === "admin") {
           assert.equal(
             await page
