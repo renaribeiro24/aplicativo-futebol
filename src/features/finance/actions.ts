@@ -14,7 +14,12 @@ export async function financeAction(
   const request = String(form.get("request_id") ?? "");
   if (!operations.some((x) => x === op) || !uuid(request))
     return { error: "Atualize o formulário e confira a operação." };
-  const { group } = await loadManagedGroup(slug);
+  const { group, role } = await loadManagedGroup(slug);
+  if (
+    ["price", "close_price", "guest_price", "close_guest_price"].includes(op) &&
+    role !== "owner"
+  )
+    return { error: "Somente o Proprietário pode alterar ou encerrar preços." };
   const payload: Record<string, string | number | boolean | null> = {};
   for (const key of ["id", "player", "match", "attendance", "expected"]) {
     const v = String(form.get(key) ?? "").trim();
