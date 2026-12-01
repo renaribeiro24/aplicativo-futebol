@@ -11,11 +11,10 @@ select pg_temp.ok((select bool_and(relrowsecurity)from pg_class where oid in('pr
 select pg_temp.ok(not has_table_privilege('authenticated','private.extra_revenues','SELECT,INSERT,UPDATE,DELETE'),'revenues have no direct client grants');
 select pg_temp.ok(not has_function_privilege('authenticated','private.financial_operate(text,uuid,uuid,jsonb)','EXECUTE'),'new cycle implementation is not directly exposed');
 select pg_temp.ok(not has_schema_privilege('app_executor','auth','USAGE')and not has_table_privilege('app_executor','auth.users','SELECT'),'no Auth privilege expansion');
-rollback;
+
 
 \set ON_ERROR_STOP on
 -- Isolated claims; not real Auth/HTTP.
-begin;
 create or replace function pg_temp.ok(v boolean,label text) returns void language plpgsql as $$begin if v is distinct from true then raise exception 'FAIL: %',label;end if;raise notice 'ok - %',label;end$$;
 create or replace function pg_temp.denied(q text,wanted text,label text) returns void language plpgsql as $$declare code text;begin begin execute q;exception when others then get stacked diagnostics code=returned_sqlstate;end;if code is distinct from wanted then raise exception 'FAIL: %, wanted %, got %',label,wanted,code;end if;raise notice 'ok - %',label;end$$;
 insert into auth.users(id,email,email_confirmed_at) select ('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'finance-'||n||'@example.invalid',now() from generate_series(701,706)n;

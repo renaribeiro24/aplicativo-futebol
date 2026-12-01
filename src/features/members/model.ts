@@ -6,6 +6,8 @@ export type Term = {
   from: string;
   until: string | null;
   period: string | null;
+  revision?: boolean;
+  effectiveLocal?: string;
 };
 export type Member = {
   id: string;
@@ -104,6 +106,7 @@ export function parseMemberData(value: unknown): MemberData {
             from: str(z.from),
             until: nullable(z.until),
             period: nullable(z.period),
+            ...(z.revision===true?{revision:true,effectiveLocal:str(z.effectiveLocal)}:{}),
           };
         }),
       };

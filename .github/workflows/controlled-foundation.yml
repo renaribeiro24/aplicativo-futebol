@@ -31,6 +31,7 @@ jobs:
           npm audit --omit=dev --json > /tmp/member-audit-production.json || true
           node -e 'for(const file of ["/tmp/member-audit.json","/tmp/member-audit-production.json"]){const a=require(file);console.log("MEMBER_AUDIT "+JSON.stringify({file,metadata:a.metadata,vulnerabilities:a.vulnerabilities}));}'
       - name: Inspect reviewed source formatting
+        if: always()
         run: |
           node --input-type=module <<'JS'
           import fs from "node:fs";
@@ -46,9 +47,13 @@ jobs:
       - run: npm run format:check
         continue-on-error: true
       - run: npm run lint
+        if: always()
       - run: npm run typecheck
+        if: always()
       - run: npm test
+        if: always()
       - run: npm run build
+        if: always()
       - name: Install isolated browser tools
         run: |
           npm install --prefix "$RUNNER_TEMP/ui-tools" --no-save --package-lock=false playwright@1.62.1
