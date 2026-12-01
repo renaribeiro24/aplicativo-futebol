@@ -167,3 +167,13 @@ O SHA/CI da revisão deve ser identificado no relatório e no PR. Não considera
 A execução 46502696880 reproduziu o defeito e aprovou a proposta em PostgreSQL isolado nas duas bases: 78 verificações na observação original e 79 na proposta por base. O workflow dessa rodada parou exclusivamente na formatação dos dois scripts alterados; não é CI final aprovado. A rodada final inclui ainda testes de imutabilidade e intervalos invertidos e deve ser identificada no PR/relatório.
 
 As regras financeiras listadas acima continuam pendentes de ratificação. A proposta permanece fora de supabase/migrations, e o comportamento original de D não é considerado corrigido pela execução dos testes.
+
+## Consolidação autorizada em 01/12/2026 — D4–D7 em andamento
+
+A instrução definitiva substitui o encerramento anterior: integra a correção técnica e autoriza ciclos por grupo e Receitas Avulsas independentes de obrigações. Preservam-se os registros anteriores como histórico.
+
+Ratificado: corrigir close_price; substituir corte fixo por corte configurável inclusivo de todo o dia; owner/admin configuram datas, mas somente owner altera valores; receitas efetivamente recebidas sem vínculo obrigatório com jogador, sem quitação de obrigações.
+
+As decisões operacionais de vencimento coincidente com corte e de constituição após inativação foram apresentadas ao responsável antes de ativação. Em resposta, o responsável esclareceu que a modalidade pode ser alterada a qualquer momento: a elegibilidade de mensalidade será determinada pelo corte. Isso requer revisão auditada de modalidade, preservando os registros anteriores e sem recalcular obrigações.
+
+Não há migrations remotas, dados reais, merge, deploy ou Incremento E autorizados. O executor local segue indisponível; o worktree não foi alterado. Testes via Actions isolado.
