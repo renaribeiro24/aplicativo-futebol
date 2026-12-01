@@ -249,15 +249,15 @@ As tarifas gerais continuam compartilhadas com os integrantes ativos conforme as
 
 O alerta crítico atual é [cross-spawn / execução de batch no Windows](https://github.com/advisories/GHSA-ghv9-86vm-4v8m), distinto dos avisos históricos do relatório B. O advisory indica correção fora de `>=7.0.0 <7.1.0`. O CI e a implantação Vercel usam Linux, reduzindo esse vetor específico, mas isso não elimina risco no desenvolvimento Windows nem significa aceite automático.
 
-| Pacote/cadeia | Severidade atual | Alcance e correção indicada |
-| --- | --- | --- |
-| cross-spawn | Crítica | ESLint/execa/SDK MCP de ferramentas; avaliar 7.1.0 ou superior fora da faixa afetada, sem override incompatível. Não executar batch com entrada não confiável no Windows. |
-| body-parser | Alta | Express do SDK de ferramentas; correção indicada em 2.4.0. Não expor servidores dessas ferramentas a entradas externas. |
-| @hono/node-server | Moderada | SDK MCP de desenvolvimento; versão corrigida indicada 2.1.6. |
-| hono | Moderada | SDK MCP de desenvolvimento; versão corrigida indicada 4.13.16. |
-| @ts-morph/common, ts-morph, minimatch, shadcn | Moderada (4 pacotes) | Geração/análise de código e CLI; npm indica shadcn 4.23.1 como caminho de correção. Validar o lock resolvido e o funcionamento da CLI antes de atualizar. |
-| @typescript-eslint/eslint-plugin, parser, type-utils, typescript-estree, utils e typescript-eslint | Moderada (6 pacotes) | Cadeia de eslint-config-next, análise estática de código; atualização compatível indicada pelo npm, a resolver e testar em manutenção dedicada. |
-| fast-uri | Moderada | AJV das ferramentas; atualizar fora da faixa afetada indicada no JSON do audit, sem presumir compatibilidade de override. |
+| Pacote/cadeia                                                                                      | Severidade atual     | Alcance e correção indicada                                                                                                                                               |
+| -------------------------------------------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| cross-spawn                                                                                        | Crítica              | ESLint/execa/SDK MCP de ferramentas; avaliar 7.1.0 ou superior fora da faixa afetada, sem override incompatível. Não executar batch com entrada não confiável no Windows. |
+| body-parser                                                                                        | Alta                 | Express do SDK de ferramentas; correção indicada em 2.4.0. Não expor servidores dessas ferramentas a entradas externas.                                                   |
+| @hono/node-server                                                                                  | Moderada             | SDK MCP de desenvolvimento; versão corrigida indicada 2.1.6.                                                                                                              |
+| hono                                                                                               | Moderada             | SDK MCP de desenvolvimento; versão corrigida indicada 4.13.16.                                                                                                            |
+| @ts-morph/common, ts-morph, minimatch, shadcn                                                      | Moderada (4 pacotes) | Geração/análise de código e CLI; npm indica shadcn 4.23.1 como caminho de correção. Validar o lock resolvido e o funcionamento da CLI antes de atualizar.                 |
+| @typescript-eslint/eslint-plugin, parser, type-utils, typescript-estree, utils e typescript-eslint | Moderada (6 pacotes) | Cadeia de eslint-config-next, análise estática de código; atualização compatível indicada pelo npm, a resolver e testar em manutenção dedicada.                           |
+| fast-uri                                                                                           | Moderada             | AJV das ferramentas; atualizar fora da faixa afetada indicada no JSON do audit, sem presumir compatibilidade de override.                                                 |
 
 Os 15 pacotes afetados estão marcados dev no lock inspecionado e o inventário omitindo dev retorna zero. Não são importados pelos novos módulos de aplicação. Isso não torna a cadeia de build segura por definição: CLI/lint devem operar apenas em checkout e entradas confiáveis, com CI descartável, sem segredos e sem credenciais persistidas. Rever antes de integração/publicação, ao usar Windows ou entradas não confiáveis, e a cada manutenção de dependências. Nenhuma dependência foi atualizada nesta consolidação; nenhum risco residual foi aceito em nome do responsável.
 
@@ -266,3 +266,31 @@ Os 15 pacotes afetados estão marcados dev no lock inspecionado e o inventário 
 A análise SQL identificou corrupção textual na geração de um patch contendo expressão regular, antes de sua aplicação ao banco descartável. O patch foi refeito a partir das três migrations válidas do SHA `9caf8b9`, usando substituição literal segura. As migrations originais A/B/C/D e os bancos remotos continuam preservados. A revalidação de preços também ocorre após recibo/auditoria para cobrir esperas internas posteriores à gravação.
 
 O resultado final deve ser conferido no workflow do SHA entregue. Aprovações de rodadas anteriores não substituem esse resultado.
+
+## Evidência consolidada isolada — rodada 46687459014
+
+No SHA `1a9375b21e437910cdf4a8d004919da8387792d8`, a etapa Database-first passou integralmente. Também passaram lint, typecheck, 627 testes unitários, build e as demonstrações de interface. O workflow dessa rodada falhou exclusivamente na formatação deste documento; não é apresentado como CI final verde.
+
+SQL de D4 integrado: 89 verificações por base, com e sem L. SQL de D5/D6: 48 verificações por base, incluindo uma matriz agregada de 15 combinações de calendário. Regressões A/B/C e anteriores passaram. As contagens são por suíte, sem somar casos repetidos de regressão como novas funcionalidades.
+
+Concorrência complementar: 5 verificações de versão otimista de datas, retry de receita, retry de modalidade, rollback e independência das obrigações. O calendário controlado passou 19 checkpoints, incluindo espera de duas sessões comprovada em pg_stat_activity, fechamento concorrente com alteração posterior ao corte, constituição única por dois gestores e rollback da mensalidade.
+
+As três fases de relógio de processo foram 10/12/2026 às 23:59:59 no fuso de São Paulo, 20/12/2026 e 16/01/2027. O teste comprovou:
+
+- Modalidades iniciadas em 02/12, 09/12 e no último segundo de 10/12 participam de dezembro.
+- Inícios em 11/12, 18/12 e 28/12 não produzem mensalidade de dezembro e participam de janeiro.
+- O ciclo não pode ser consolidado antes do fim inclusivo do corte.
+- Mudanças futuras de datas, preço e modalidade preservam as obrigações anteriores.
+- Receita e modalidade não constituem nem quitam dívida automaticamente.
+
+R$ 80 em dezembro e a mudança futura para R$ 90 em janeiro são exclusivamente fixtures sintéticas para testar a preservação dos valores; não são padrões do aplicativo. A última fase também alterou o corte futuro para 15 e o vencimento para 20, comprovando transição sem duplicação de competência.
+
+Interface: 4 matrizes (desktop/celular, claro/escuro), 20 cenas financeiras aprovadas, com capturas e relatório no artefato isolated-finance-d-ui. Localização, Integrantes e histórico esportivo também passaram suas verificações visuais isoladas. Gravações ficaram desabilitadas nessas demonstrações.
+
+A precisão da entrada no teste de calendário foi de um segundo; o snapshot do serviço financeiro foi verificado no último microssegundo do dia. Não foi forçada uma passagem real de meia-noite enquanto uma sessão aguardava lock. Isso permanece como limitação específica, sem confundir as fases de relógio congelado com essa prova.
+
+### Parecer para revisão de D
+
+D4 está integrado e D5/D6 estão implementados e validados nos cenários isolados acima. **O Incremento D ampliado permanece aberto**, aguardando as três decisões de produto registradas (vencimento coincidente, inativação após o corte e janela para corte no fim do mês), revisão dos riscos residuais e a confirmação do CI do SHA final publicado.
+
+Sem JWT real, Data API hospedada ou SSR autenticado homologados para D. Nenhuma migration remota, dados reais, Resend, Auth hospedado, DNS, Production, merge, develop/main ou Incremento E foi alterado/iniciado por esta execução.

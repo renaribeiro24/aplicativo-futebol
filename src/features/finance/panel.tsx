@@ -255,12 +255,18 @@ export function FinancePanel({
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2>Modalidades e períodos</h2>
+            <h2>
+              {data.cyclePreview
+                ? "Histórico anterior de modalidades e períodos"
+                : "Modalidades e períodos"}
+            </h2>
           </CardTitle>
           <CardDescription>
-            Modalidade independe do papel administrativo. Novas admissões e
-            retornos começam como Avulso. Alterações vigem a partir do registro
-            ou da data agendada e preservam obrigações anteriores.
+            Registros originais preservados; revisões acima podem substituir a
+            classificação atual sem reescrever estes registros. Modalidade
+            independe do papel administrativo. Novas admissões e retornos
+            começam como Avulso. Alterações vigem a partir do registro ou da
+            data agendada e preservam obrigações anteriores.
           </CardDescription>
         </CardHeader>
         <CardContent>
