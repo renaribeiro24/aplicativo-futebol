@@ -1,3 +1,4 @@
+import { runConsolidationConcurrency } from "./finance-consolidation-concurrency.mjs";
 import { runFinancialCalendar } from "./finance-calendar.mjs";
 import { financialReviewSource, runFinanceReview } from "./finance-review.mjs";
 import { runMonthlySnapshot } from "./finance-monthly-snapshot.mjs";
@@ -1613,6 +1614,8 @@ try {
         " assertions",
     );
   }
+  if (cycleMigration && revenueMigration)
+    await runConsolidationConcurrency({sql,sqlAsync,sleep,randomUUID});
   if (cycleMigration && revenueMigration)
     await runFinancialCalendar({
       docker,

@@ -130,6 +130,7 @@ export async function manageMember(
   revalidatePath("/groups/" + slug);
   revalidatePath("/groups/" + slug + "/members");
   revalidatePath("/groups/" + slug + "/settings/members");
+  if(operation==="billing")revalidatePath("/groups/"+slug+"/finance");
   return { message: "Operação confirmada e salva." };
 }
 export async function processAdmission(

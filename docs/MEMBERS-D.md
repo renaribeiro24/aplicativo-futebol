@@ -185,6 +185,7 @@ As regras históricas acima foram substituídas, no que indicado, pela instruç�
 ### Migrations novas, somente preparadas
 
 Nomes gerados oficialmente pela Supabase CLI no workflow 46673063667:
+
 - `20261201145653_member_financial_close_price_fix.sql`: integra a correção antes avaliada como proposta. Rejeita fim ausente/nulo/infinito antes de consultar recibo; preserva replay válido. Renova relógio depois da espera de advisory lock e também após a gravação de preço/encerramento, antes de recibo/auditoria, cobrindo esperas posteriores de linha/índice com rollback em caso de passagem de data.
 - `20261201145655_member_financial_cycles.sql`: versões imutáveis de datas por competência; ciclos e coortes consolidados; revisões de modalidade. Mantém os termos e obrigações antigos, sem preenchimento automático.
 - `20261201145656_member_financial_extra_revenues.sql`: receitas recebidas independentes, positivas em centavos, sem jogador obrigatório, somente gestores.
@@ -212,6 +213,7 @@ Proposta ainda NÃO ativada: correção por evento compensatório que referencia
 ### Evidências intermediárias e limites
 
 No SHA `2a2e75af55753c9e417f95f9d28d2fab0714e019`, workflow 46681708743:
+
 - lint, typecheck, 627 testes unitários e build passaram;
 - regressões SQL anteriores, D4 (86 por base) e D5/D6 (45 por base) passaram nas bases com/sem L;
 - o executor novo de calendário não conseguiu inicializar PostgreSQL com relógio congelado; essa prova NÃO passou e está em correção;
