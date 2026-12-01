@@ -1,7 +1,4 @@
-import {
-  financialReviewSource,
-  runFinanceReview,
-} from "./finance-review.mjs";
+import { financialReviewSource, runFinanceReview } from "./finance-review.mjs";
 import { runMonthlySnapshot } from "./finance-monthly-snapshot.mjs";
 import { runFinanceConcurrency } from "./finance-concurrency.mjs";
 import { runSportConcurrency } from "./sport-concurrency.mjs";
@@ -140,9 +137,15 @@ try {
   const financialMigration = migrations.find((name) =>
     name.endsWith("_member_financial.sql"),
   );
-  const closeFixMigration=migrations.find(name=>name.endsWith("_member_financial_close_price_fix.sql"));
-  const cycleMigration=migrations.find(name=>name.endsWith("_member_financial_cycles.sql"));
-  const revenueMigration=migrations.find(name=>name.endsWith("_member_financial_extra_revenues.sql"));
+  const closeFixMigration = migrations.find((name) =>
+    name.endsWith("_member_financial_close_price_fix.sql"),
+  );
+  const cycleMigration = migrations.find((name) =>
+    name.endsWith("_member_financial_cycles.sql"),
+  );
+  const revenueMigration = migrations.find((name) =>
+    name.endsWith("_member_financial_extra_revenues.sql"),
+  );
   // Apply legacy contract regressions before checking intentionally changed contracts.
   // Apply every migration in order; the new rule preserves unconfigured groups.
   for (const name of migrations) {
@@ -150,7 +153,10 @@ try {
       name === memberMigration ||
       name === managementMigration ||
       name === sportMigration ||
-      name === financialMigration || name === closeFixMigration || name === cycleMigration || name === revenueMigration
+      name === financialMigration ||
+      name === closeFixMigration ||
+      name === cycleMigration ||
+      name === revenueMigration
     )
       continue;
     if (memberMigration && name === primaryMigration) {
@@ -225,7 +231,7 @@ try {
           managementMigration,
           sportMigration,
           financialMigration,
-          ...(closeFixMigration?[closeFixMigration]:[]),
+          ...(closeFixMigration ? [closeFixMigration] : []),
         ].map((n) =>
           readFileSync(path.join(root, "supabase/migrations", n), "utf8"),
         );
@@ -243,16 +249,49 @@ try {
             (tested.stderr.match(/NOTICE:\s+ok -/g) ?? []).length +
             " assertions; isolated claims only",
         );
-        const inspected=sql("begin;"+sources.join(";")+";"+financialReviewSource(root,tests)+";rollback;");
-        console.log("FINANCE D4 without L regression PASS: "+(inspected.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions");
+        const inspected = sql(
+          "begin;" +
+            sources.join(";") +
+            ";" +
+            financialReviewSource(root, tests) +
+            ";rollback;",
+        );
+        console.log(
+          "FINANCE D4 without L regression PASS: " +
+            (inspected.stderr.match(/NOTICE:\s+ok -/g) ?? []).length +
+            " assertions",
+        );
 
-        if(cycleMigration&&revenueMigration){
-          const extended=[...sources,readFileSync(path.join(root,"supabase/migrations",cycleMigration),"utf8"),readFileSync(path.join(root,"supabase/migrations",revenueMigration),"utf8")];
-          const newTests=readFileSync(path.join(root,"tests/database/member-financial-consolidation.sql"),"utf8").replace("\nbegin;","\n").replace(/\nrollback;\s*$/,"\n");
-          const validation=sql("begin;"+extended.join(";")+";"+newTests+";rollback;");
-          console.log("FINANCE D5 D6 without L PASS: "+(validation.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions");
+        if (cycleMigration && revenueMigration) {
+          const extended = [
+            ...sources,
+            readFileSync(
+              path.join(root, "supabase/migrations", cycleMigration),
+              "utf8",
+            ),
+            readFileSync(
+              path.join(root, "supabase/migrations", revenueMigration),
+              "utf8",
+            ),
+          ];
+          const newTests = readFileSync(
+            path.join(
+              root,
+              "tests/database/member-financial-consolidation.sql",
+            ),
+            "utf8",
+          )
+            .replace("\nbegin;", "\n")
+            .replace(/\nrollback;\s*$/, "\n");
+          const validation = sql(
+            "begin;" + extended.join(";") + ";" + newTests + ";rollback;",
+          );
+          console.log(
+            "FINANCE D5 D6 without L PASS: " +
+              (validation.stderr.match(/NOTICE:\s+ok -/g) ?? []).length +
+              " assertions",
+          );
         }
-
       }
       if (
         sql(
@@ -1483,7 +1522,15 @@ try {
     console.log(
       "FINANCE D preservation PASS: existing rows identical and no seeded obligations",
     );
-    if(closeFixMigration)sql("begin;"+readFileSync(path.join(root,"supabase/migrations",closeFixMigration),"utf8")+";commit;");
+    if (closeFixMigration)
+      sql(
+        "begin;" +
+          readFileSync(
+            path.join(root, "supabase/migrations", closeFixMigration),
+            "utf8",
+          ) +
+          ";commit;",
+      );
     const checked = sql(
       readFileSync(
         path.join(root, "tests/database/member-financial.sql"),
@@ -1542,10 +1589,27 @@ try {
         JSON.stringify({ content: generated.stdout }),
     );
   }
-  if(cycleMigration&&revenueMigration){
-    sql("begin;"+[cycleMigration,revenueMigration].map(n=>readFileSync(path.join(root,"supabase/migrations",n),"utf8")).join(";")+";commit;");
-    const validation=sql(readFileSync(path.join(root,"tests/database/member-financial-consolidation.sql"),"utf8"));
-    console.log("FINANCE D5 D6 with L PASS: "+(validation.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions");
+  if (cycleMigration && revenueMigration) {
+    sql(
+      "begin;" +
+        [cycleMigration, revenueMigration]
+          .map((n) =>
+            readFileSync(path.join(root, "supabase/migrations", n), "utf8"),
+          )
+          .join(";") +
+        ";commit;",
+    );
+    const validation = sql(
+      readFileSync(
+        path.join(root, "tests/database/member-financial-consolidation.sql"),
+        "utf8",
+      ),
+    );
+    console.log(
+      "FINANCE D5 D6 with L PASS: " +
+        (validation.stderr.match(/NOTICE:\s+ok -/g) ?? []).length +
+        " assertions",
+    );
   }
 } finally {
   docker(["rm", "--force", "--volumes", container], undefined, true);

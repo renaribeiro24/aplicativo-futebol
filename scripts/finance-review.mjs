@@ -22,8 +22,15 @@ select pg_temp.denied(format('select public.finance_command(''close_price'',%L,g
   review = review.replace("-- NULL_CLOSURE_ASSERTION", () => check);
   return base.replace(marker, () => review + "\n" + marker);
 }
-export function runFinanceReview({root,sql}){
- const base=readFileSync(path.join(root,"tests/database/member-financial.sql"),"utf8");
- const checked=sql(financialReviewSource(root,base));
- console.log("FINANCE D4 integrated regression PASS: "+(checked.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions; migration applied in disposable database, not a proposal swap");
+export function runFinanceReview({ root, sql }) {
+  const base = readFileSync(
+    path.join(root, "tests/database/member-financial.sql"),
+    "utf8",
+  );
+  const checked = sql(financialReviewSource(root, base));
+  console.log(
+    "FINANCE D4 integrated regression PASS: " +
+      (checked.stderr.match(/NOTICE:\s+ok -/g) ?? []).length +
+      " assertions; migration applied in disposable database, not a proposal swap",
+  );
 }

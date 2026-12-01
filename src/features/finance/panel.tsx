@@ -1,8 +1,6 @@
 "use client";
-import { useActionState, useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import type { ReactNode } from "react";
-import type { AuthState } from "@/types/auth";
 import {
   Card,
   CardContent,
@@ -10,7 +8,10 @@ import {
   CardTitle,
   CardDescription,
 } from "@/components/ui/card";
-import { financeAction } from "./actions";
+import { FinanceForm as Form } from "./form";
+import { Input, hidden, Note, fieldClass } from "./fields";
+import { FinancialCycles } from "./cycles";
+import { ExtraRevenues } from "./revenues";
 import {
   type FinanceRow,
   items,
@@ -19,119 +20,16 @@ import {
   category,
   operationLabel,
 } from "./view";
-function Form({
-  slug,
-  op,
-  label,
-  children,
-  demo = false,
-}: {
-  slug: string;
-  op: string;
-  label: string;
-  children?: ReactNode;
-  demo?: boolean;
-}) {
-  const [request, setRequest] = useState("");
-  useEffect(() => {
-    queueMicrotask(() => setRequest(crypto.randomUUID()));
-  }, []);
-  const [state, action, pending] = useActionState(
-    async (prev: AuthState, data: FormData) => {
-      for (const key of ["starts", "ends"]) {
-        const v = data.get(key);
-        if (typeof v === "string" && v) {
-          const parsed = new Date(v);
-          if (Number.isFinite(parsed.getTime()))
-            data.set(key, parsed.toISOString());
-        }
-      }
-      const result = await financeAction(slug, prev, data);
-      if (result.message) setRequest(crypto.randomUUID());
-      return result;
-    },
-    {},
-  );
-  return (
-    <form
-      action={action}
-      className="space-y-3 rounded-xl border p-4"
-      aria-busy={pending}
-    >
-      <input type="hidden" name="op" value={op} />
-      <input type="hidden" name="request_id" value={request} />
-      <fieldset
-        disabled={pending || demo || !request}
-        className="min-w-0 space-y-3"
-      >
-        {children}
-        <button
-          type="submit"
-          className="rounded-md bg-primary px-4 py-2 font-semibold text-primary-foreground disabled:opacity-50"
-        >
-          {pending ? "Confirmando…" : label}
-        </button>
-      </fieldset>
-      {state.error && (
-        <p role="alert" className="text-destructive">
-          {state.error}
-        </p>
-      )}
-      {state.message && <p role="status">{state.message}</p>}
-    </form>
-  );
-}
-const fieldClass =
-  "mt-1 block w-full min-w-0 rounded-md border bg-background px-3 py-2 text-foreground";
-function Input({
-  name,
-  label,
-  type = "text",
-  required = false,
-  min,
-  max,
-}: {
-  name: string;
-  label: string;
-  type?: string;
-  required?: boolean;
-  min?: string;
-  max?: string;
-}) {
-  return (
-    <label className="block text-sm">
-      {label}
-      <input
-        className={fieldClass}
-        name={name}
-        type={type}
-        required={required}
-        min={min}
-        max={max}
-        inputMode={name.includes("amount") ? "decimal" : undefined}
-      />
-    </label>
-  );
-}
-function hidden(name: string, value: string) {
-  return <input type="hidden" name={name} value={value} />;
-}
-function Note() {
-  return (
-    <label className="block text-sm">
-      Justificativa (opcional)
-      <textarea className={fieldClass} name="note" maxLength={500} />
-    </label>
-  );
-}
 export function FinancePanel({
   data,
   slug,
   demo = false,
+  revenues,
 }: {
   data: FinanceRow;
   slug: string;
   demo?: boolean;
+  revenues?: FinanceRow;
 }) {
   const manager = data.manager === true;
   const owner = data.owner === true;
@@ -176,6 +74,8 @@ export function FinancePanel({
           </Link>
         )}
       </header>
+      <FinancialCycles data={data} slug={slug} demo={demo}/>
+      <ExtraRevenues data={data} revenues={revenues} slug={slug} demo={demo}/>
       {owner && (
         <Card>
           <CardHeader>
@@ -202,13 +102,13 @@ export function FinancePanel({
                   Habilitar mensalidade
                 </label>
                 <Input name="monthly_amount" label="Mensalidade (R$)" />
-                <Input
+                {!data.cyclePreview && <Input
                   name="due_day"
                   label="Dia de vencimento mensal"
                   type="number"
                   min="1"
                   max="31"
-                />
+                />}
                 <label className="flex items-center gap-2">
                   <input type="checkbox" name="casual_enabled" />
                   Habilitar valor avulso
@@ -357,7 +257,7 @@ export function FinancePanel({
           </CardTitle>
           <CardDescription>
             Modalidade independe do papel administrativo. Novas admissões e
-            retornos começam como Avulso. Alterações são futuras e preservam
+            retornos começam como Avulso. Alterações vigem a partir do registro ou da data agendada e preservam
             obrigações anteriores.
           </CardDescription>
         </CardHeader>
@@ -400,38 +300,11 @@ export function FinancePanel({
             </CardTitle>
             <CardDescription>
               Operações manuais, sem geração retroativa automática. Mensalidade
-              integral exige modalidade e participação no primeiro dia da
-              competência, sem pró-rata. Avulso e convidado exigem confirmação
+              integral segue a modalidade e a participação no fechamento inclusivo do corte, sem pró-rata. Avulso e convidado exigem confirmação
               em partida concluída de hoje.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Form
-              slug={slug}
-              op="issue_monthly"
-              label="Constituir mensalidade atual"
-              demo={demo}
-            >
-              <label className="block text-sm">
-                Integrante
-                <select name="player" required className={fieldClass}>
-                  <option value="">Selecione</option>
-                  {members
-                    .filter((m) => m.status === "active")
-                    .map((m) => (
-                      <option key={text(m, "id")} value={text(m, "id")}>
-                        {text(m, "name")}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <Input
-                name="competence"
-                label="Primeiro dia da competência atual"
-                type="date"
-                required
-              />
-            </Form>
             <h2 className="font-semibold">Participações para conferência</h2>
             <p className="text-sm text-muted-foreground">
               O servidor revalida modalidade, vigência, participação e preço

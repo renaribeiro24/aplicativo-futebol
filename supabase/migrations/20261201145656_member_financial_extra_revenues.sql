@@ -66,11 +66,12 @@ create or replace function private.finance_command_impl(op text,g uuid,req uuid,
 declare u uuid:=private.auth_user_id();me uuid;actor_role text;manager boolean;zone text;today date;now_at timestamptz;d date;until_d date;mid uuid;
 game public.matches%rowtype;period public.member_participation_periods%rowtype;term public.member_billing_terms%rowtype;
 policy public.group_pricing_policies%rowtype;gp private.guest_prices%rowtype;ob private.financial_obligations%rowtype;ex private.financial_exemptions%rowtype;
-rec private.finance_receipts%rowtype;h bytea;result jsonb;pid uuid;rid uuid;aid uuid;v_kind text;mode_event uuid;amount integer;due date;service timestamptz;note text;scope uuid;
+rec private.finance_receipts%rowtype;h bytea;result jsonb;pid uuid;rid uuid;aid uuid;v_kind text;mode_event uuid;amount integer;legacy_due smallint;due date;service timestamptz;note text;scope uuid;
 begin
 if u is null then raise exception 'Authentication required' using errcode='42501';end if;
 if op in ('revenue_create','revenues')then return private.extra_revenue_command(op,g,req,payload);end if;
-if op in ('cycle_set','cycle_close','mode_set','issue_monthly','data')then return private.financial_operate(op,g,req,payload);end if;
+if op='data'then return private.financial_operate(op,g,req,payload)||jsonb_build_object('revenuesReady',true);end if;
+if op in ('cycle_set','cycle_close','mode_set','issue_monthly')then return private.financial_operate(op,g,req,payload);end if;
 if payload is null or jsonb_typeof(payload)<>'object' or octet_length(payload::text)>8192 or
  op is null or op not in ('data','guest_price','close_guest_price','price','close_price','issue_monthly','issue_match','exempt_period','revoke_exemption','waive') then raise exception 'Invalid financial operation' using errcode='22023';end if;
 me:=private.current_player_id();
@@ -126,6 +127,11 @@ elsif op='close_guest_price' then
  if not found or d is null or not isfinite(d) or d<=today or d<=gp.effective_from or gp.effective_until is not null then raise exception 'Future independent closure required' using errcode='23514';end if;
  update private.guest_prices set effective_until=d where id=gp.id;rid:=gp.id;
 elsif op='price' then
+ if(payload->>'monthly_enabled')::boolean and payload->>'due_day' is null then
+ select st.due_day into legacy_due from private.financial_cycle_settings st where st.group_id=g and st.effective_competence<=date_trunc('month',(payload->>'from')::date)::date order by st.effective_competence desc,st.revision desc limit 1;
+ if legacy_due is null then raise exception 'Configure financial cycle before enabling monthly prices'using errcode='23514';end if;
+ payload:=jsonb_set(payload,'{due_day}',to_jsonb(legacy_due));
+ end if;
  insert into public.group_pricing_policies(group_id,monthly_enabled,monthly_amount_cents,casual_enabled,casual_amount_cents,due_day,effective_from,effective_until)
  values(g,(payload->>'monthly_enabled')::boolean,(payload->>'monthly_amount_cents')::integer,(payload->>'casual_enabled')::boolean,(payload->>'casual_amount_cents')::integer,(payload->>'due_day')::smallint,(payload->>'from')::date,(payload->>'until')::date) returning id into rid;
 elsif op='close_price' then

@@ -49,6 +49,10 @@ export function financialError(code?: string) {
   return "Não foi possível confirmar a operação. Atualize a página antes de tentar novamente.";
 }
 export const operations = [
+  "cycle_set",
+  "cycle_close",
+  "mode_set",
+  "revenue_create",
   "guest_price",
   "close_guest_price",
   "price",
@@ -71,6 +75,10 @@ export function category(s: unknown) {
 
 export function operationLabel(op: unknown) {
   const labels: Record<string, string> = {
+    cycle_set: "Datas financeiras configuradas",
+    cycle_close: "Ciclo consolidado",
+    mode_set: "Modalidade registrada",
+    revenue_create: "Receita avulsa registrada",
     guest_price: "Preço de convidado cadastrado",
     close_guest_price: "Preço de convidado encerrado",
     price: "Política cadastrada",
@@ -84,4 +92,11 @@ export function operationLabel(op: unknown) {
   return typeof op === "string"
     ? (labels[op] ?? "Operação financeira")
     : "Operação financeira";
+}
+
+export const revenueCategories = {contribution:"Contribuição extraordinária",sponsorship:"Patrocínio",donation:"Doação",event:"Arrecadação de evento",other:"Outra receita"} as const;
+export function revenueMoney(value:unknown) {
+ if(typeof value!=="string"||!/^\d+$/.test(value))throw Error("Total financeiro inválido.");
+ const n=BigInt(value);
+ return "R$ "+(n/100n).toLocaleString("pt-BR")+","+String(n%100n).padStart(2,"0");
 }

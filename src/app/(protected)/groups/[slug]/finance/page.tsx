@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { loadGroup } from "@/features/groups/server";
-import { loadFinance } from "@/features/finance/server";
+import { loadFinance, loadRevenues } from "@/features/finance/server";
 import { FinancePanel } from "@/features/finance/panel";
 export default async function FinancePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams?: Promise<Record<string,string|string[]|undefined>>;
 }) {
   const { slug } = await params;
   const { group } = await loadGroup(slug);
@@ -23,5 +25,13 @@ export default async function FinancePage({
         </Link>
       </div>
     );
-  return <FinancePanel data={data} slug={slug} />;
+  const raw=await searchParams;
+  const filters:Record<string,string|undefined>={};
+  for(const key of ["income_from","income_until","income_category","income_offset"]) {
+    const value=raw?.[key];
+    if(Array.isArray(value))throw Error("Filtro duplicado.");
+    filters[key]=value;
+  }
+  const revenues=data.manager===true&&data.revenuesReady===true?await loadRevenues(group.id,String(data.today),filters):undefined;
+  return <FinancePanel data={data} slug={slug} revenues={revenues} />;
 }
