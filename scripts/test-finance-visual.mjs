@@ -79,6 +79,8 @@ try {
           .getByRole("status")
           .filter({ hasText: "Demonstração sintética" })
           .waitFor();
+        if (name !== "empty" && name !== "preparation")
+          await page.getByText("Data de corte desta competência: 2026-12-10", { exact: true }).waitFor();
         if (name === "owner") {
           await page
             .getByRole("button", {

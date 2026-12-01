@@ -464,6 +464,9 @@ export function FinancePanel({
                     {text(o, "competence") || text(o, "match")} · Vencimento{" "}
                     {text(o, "due")}
                   </p>
+                  {o.kind === "monthly" && text(o, "cut") !== "" && (
+                    <p>Data de corte desta competência: {text(o, "cut")}</p>
+                  )}
                   <p>
                     {o.state === "exempt" ? "Isenta integralmente" : "Pendente"}
                   </p>
