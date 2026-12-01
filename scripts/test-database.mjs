@@ -141,6 +141,8 @@ try {
     name.endsWith("_member_financial.sql"),
   );
   const closeFixMigration=migrations.find(name=>name.endsWith("_member_financial_close_price_fix.sql"));
+  const cycleMigration=migrations.find(name=>name.endsWith("_member_financial_cycles.sql"));
+  const revenueMigration=migrations.find(name=>name.endsWith("_member_financial_extra_revenues.sql"));
   // Apply legacy contract regressions before checking intentionally changed contracts.
   // Apply every migration in order; the new rule preserves unconfigured groups.
   for (const name of migrations) {
@@ -148,7 +150,7 @@ try {
       name === memberMigration ||
       name === managementMigration ||
       name === sportMigration ||
-      name === financialMigration || name === closeFixMigration
+      name === financialMigration || name === closeFixMigration || name === cycleMigration || name === revenueMigration
     )
       continue;
     if (memberMigration && name === primaryMigration) {
@@ -243,6 +245,13 @@ try {
         );
         const inspected=sql("begin;"+sources.join(";")+";"+financialReviewSource(root,tests)+";rollback;");
         console.log("FINANCE D4 without L regression PASS: "+(inspected.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions");
+
+        if(cycleMigration&&revenueMigration){
+          const extended=[...sources,readFileSync(path.join(root,"supabase/migrations",cycleMigration),"utf8"),readFileSync(path.join(root,"supabase/migrations",revenueMigration),"utf8")];
+          const newTests=readFileSync(path.join(root,"tests/database/member-financial-consolidation.sql"),"utf8").replace("\nbegin;","\n").replace(/\nrollback;\s*$/,"\n");
+          const validation=sql("begin;"+extended.join(";")+";"+newTests+";rollback;");
+          console.log("FINANCE D5 D6 without L PASS: "+(validation.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions");
+        }
 
       }
       if (
@@ -1532,6 +1541,11 @@ try {
       "GENERATED_FINANCE_TYPES " +
         JSON.stringify({ content: generated.stdout }),
     );
+  }
+  if(cycleMigration&&revenueMigration){
+    sql("begin;"+[cycleMigration,revenueMigration].map(n=>readFileSync(path.join(root,"supabase/migrations",n),"utf8")).join(";")+";commit;");
+    const validation=sql(readFileSync(path.join(root,"tests/database/member-financial-consolidation.sql"),"utf8"));
+    console.log("FINANCE D5 D6 with L PASS: "+(validation.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions");
   }
 } finally {
   docker(["rm", "--force", "--volumes", container], undefined, true);
