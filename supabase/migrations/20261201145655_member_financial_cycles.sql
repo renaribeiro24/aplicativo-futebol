@@ -15,6 +15,7 @@ create table private.financial_mode_events(
  unique(group_id,player_id,participation_period_id,id)
 );
 create index mode_events_asof on private.financial_mode_events(group_id,player_id,participation_period_id,effective_at desc,created_at desc,record_order desc,id);
+revoke all on sequence private.financial_mode_events_record_order_seq from public,anon,authenticated,service_role;
 create index mode_events_actor on private.financial_mode_events(actor);
 create table private.financial_cycles(
  id uuid primary key default gen_random_uuid(),group_id uuid not null references public.groups(id)on delete restrict,
@@ -226,7 +227,7 @@ begin
 end$$;
 
 create function private.finance_original_data(g uuid,manager boolean,me uuid,today date,zone text,now_at timestamptz)returns jsonb language sql stable set search_path='' as $$
-select jsonb_build_object('manager',manager,'owner',actor_role='owner','today',today,'timezone',zone,
+select jsonb_build_object('manager',manager,'owner',private.group_role(g)='owner','today',today,'timezone',zone,
  'prices',(select coalesce(jsonb_agg(to_jsonb(p) order by effective_from desc),'[]'::jsonb) from public.group_pricing_policies p where group_id=g),
  'guestPrices',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'amount',amount_cents,'from',effective_from,'until',effective_until) order by effective_from desc),'[]'::jsonb) from private.guest_prices where group_id=g),
  'members',case when manager then (select coalesce(jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'role',m.role,'status',m.status) order by p.name),'[]'::jsonb) from public.group_members m join public.players p on p.id=m.player_id where m.group_id=g and m.role<>'guest') else '[]'::jsonb end,
