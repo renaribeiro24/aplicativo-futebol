@@ -473,6 +473,7 @@ export async function runFinancialCalendar({
       ),
     );
     const oldMember = member(1201);
+    local(session(801)+"select public.set_member_role("+q(g)+","+q(oldMember)+",'admin');commit;");
     local(
       session(801) +
         rpc("exempt_period", g, {
@@ -537,7 +538,8 @@ export async function runFinancialCalendar({
       last(local(session(1201) + rpc("data", g) + "commit;")),
     );
     assert(
-      returned.currentModes[0].type === "casual" &&
+      returned.manager === false &&
+        returned.currentModes[0].type === "casual" &&
         returned.obligations.some((o) => o.id === oldDebt) &&
         fingerprint() === original,
       "return is casual, with original identity and debt preserved",
@@ -561,7 +563,8 @@ export async function runFinancialCalendar({
     );
     const self = memberProjection.members.find((m) => m.id === oldMember);
     assert(
-      self.billing === "casual" &&
+      self.role === "player" && self.status === "active" &&
+        self.billing === "casual" &&
         self.terms.some(
           (t) =>
             t.revision &&
