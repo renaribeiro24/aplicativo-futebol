@@ -387,6 +387,19 @@ elsif op='waive' then
  insert into private.obligation_waivers(obligation_id,group_id,actor,note) values(ob.id,g,u,note) on conflict(obligation_id) do nothing;
  rid:=ob.id;
 end if;
+
+-- An INSERT exclusion check or a target-row UPDATE can wait after the first clock check.
+-- Revalidate after the write, before receipts/audit; raising here rolls the whole operation back.
+if op in ('price','guest_price','close_price','close_guest_price') then
+ now_at:=clock_timestamp();today:=(now_at at time zone zone)::date;
+ if op in ('price','guest_price') then
+  d:=(payload->>'from')::date;
+  if d is null or not isfinite(d)or d<today then raise exception 'No past prices after lock wait'using errcode='23514';end if;
+ else
+  d:=(payload->>'until')::date;
+  if d is null or not isfinite(d)or d<=today then raise exception 'Future closure required after lock wait'using errcode='23514';end if;
+ end if;
+end if;
 result:=jsonb_build_object('id',rid);
 insert into private.finance_receipts values(u,req,h,result);
 insert into private.finance_audit(group_id,actor,operation,target,note) values(g,u,op,rid,note);

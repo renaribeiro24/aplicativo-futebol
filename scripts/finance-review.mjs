@@ -19,7 +19,11 @@ select pg_temp.denied(format('select public.finance_command(''close_price'',%L,'
 select pg_temp.denied(format('select public.finance_command(''close_price'',%L,gen_random_uuid(),%L::jsonb)',:'gb',jsonb_build_object('id',:'review_price'::jsonb->>'id','until',null)),'23514','D4: null member closure rejected');
 select pg_temp.denied(format('select public.finance_command(''close_price'',%L,gen_random_uuid(),%L::jsonb)',:'gb',jsonb_build_object('id',:'review_price'::jsonb->>'id')),'23514','D4: missing member closure rejected');
 `;
-  review = review.replace("-- NULL_CLOSURE_ASSERTION", () => check);
+  const malformed = `
+select pg_temp.denied(format('select public.finance_command(''close_price'',%L,gen_random_uuid(),%L::jsonb)',:'gb',jsonb_build_object('id',:'review_price'::jsonb->>'id','until','not-a-date')),'22007','D4: invalid date syntax rejected');
+select pg_temp.denied(format('select public.finance_command(''close_price'',%L,gen_random_uuid(),%L::jsonb)',:'gb',jsonb_build_object('id',:'review_price'::jsonb->>'id','until','2027-02-30')),'22008','D4: invalid calendar date rejected');
+`;
+  review = review.replace("-- NULL_CLOSURE_ASSERTION", () => check + malformed);
   return base.replace(marker, () => review + "\n" + marker);
 }
 export function runFinanceReview({ root, sql }) {

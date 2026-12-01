@@ -177,3 +177,50 @@ Ratificado: corrigir close_price; substituir corte fixo por corte configurável 
 As decisões operacionais de vencimento coincidente com corte e de constituição após inativação foram apresentadas ao responsável antes de ativação. Em resposta, o responsável esclareceu que a modalidade pode ser alterada a qualquer momento: a elegibilidade de mensalidade será determinada pelo corte. Isso requer revisão auditada de modalidade, preservando os registros anteriores e sem recalcular obrigações.
 
 Não há migrations remotas, dados reais, merge, deploy ou Incremento E autorizados. O executor local segue indisponível; o worktree não foi alterado. Testes via Actions isolado.
+
+## D4–D7 — implementação isolada e nova definição de modalidade (01/12/2026)
+
+As regras históricas acima foram substituídas, no que indicado, pela instrução definitiva. A modalidade pode ser alterada a qualquer momento; a data de corte define a primeira mensalidade. Uma alteração para hoje produz evento na hora efetiva do registro, no relógio do banco. Uma data futura é resolvida à meia-noite do grupo. Não se permite retroagir esse evento nem recalcular obrigações existentes.
+
+### Migrations novas, somente preparadas
+
+Nomes gerados oficialmente pela Supabase CLI no workflow 46673063667:
+- `20261201145653_member_financial_close_price_fix.sql`: integra a correção antes avaliada como proposta. Rejeita fim ausente/nulo/infinito antes de consultar recibo; preserva replay válido. Renova relógio depois da espera de advisory lock e também após a gravação de preço/encerramento, antes de recibo/auditoria, cobrindo esperas posteriores de linha/índice com rollback em caso de passagem de data.
+- `20261201145655_member_financial_cycles.sql`: versões imutáveis de datas por competência; ciclos e coortes consolidados; revisões de modalidade. Mantém os termos e obrigações antigos, sem preenchimento automático.
+- `20261201145656_member_financial_extra_revenues.sql`: receitas recebidas independentes, positivas em centavos, sem jogador obrigatório, somente gestores.
+
+Migrations A/B/C/D originais não foram editadas. Nenhuma aplicação remota foi realizada.
+
+### Modelagem e permissões
+
+`financial_cycle_settings` registra corte, vencimento, competência inicial, revisão, fuso, responsável e horário. A escolha é determinística pela competência/revisão; mudanças normais começam em competências futuras. A configuração inicial da competência corrente só é permitida sem ciclo/obrigação anterior e sem reabrir corte legado já encerrado.
+
+`financial_mode_events` é um diário imutável associado ao período de participação. A projeção considera termos legados válidos e as revisões posteriores; não encerra ou reescreve termos históricos. Ordenação sequencial resolve eventos com relógios iguais. Admissão/retorno de B continua iniciando Avulso em novo período.
+
+`financial_cycles` preserva corte, fechamento local, vencimento, fuso, política e valor. A coorte em `financial_cycle_members` preserva período e fonte da modalidade. A obrigação referencia essa fotografia. A unicidade anterior grupo/jogador/competência permanece, inclusive após mudanças futuras. A resolução de dias 29–31 limita ao último dia real do mês. A elegibilidade é avaliada no último instante do corte, e a consolidação somente após a meia-noite seguinte.
+
+Owner/admin alteram datas/modalidades, consolidam ciclos e registram receitas; somente owner altera preços. O comando de datas rejeita campos de preço/habilitação. Novos helpers privados não têm EXECUTE de cliente; as RPCs públicas e os grants anteriores permanecem. RLS fecha as tabelas privadas. Não há novas permissões em Auth.
+
+### Receitas e correções
+
+`extra_revenues` registra descrição, centavos positivos, recebimento não futuro, categoria, observação, referência opcional ao integrante do mesmo grupo, responsável e horário. A mesma requisição tem um único resultado; uma nova requisição intencional continua sendo novo lançamento, pois receitas iguais podem ser legítimas.
+
+Não altera obrigação, modalidade, isenção, participação, crédito ou pagamento. Listagem administrativa paginada soma exatamente todas as linhas do filtro, retornando centavos como texto e formatando via BigInt; o total NÃO é saldo de caixa. Jogadores não têm acesso às receitas. Não há edição ou exclusão.
+
+Proposta ainda NÃO ativada: correção por evento compensatório que referencia o lançamento original, motivo, autor, horário e chave idempotente, sem apagar o original. Valores, efeitos e autorização de estorno exigem decisão específica antes de implementação.
+
+### Evidências intermediárias e limites
+
+No SHA `2a2e75af55753c9e417f95f9d28d2fab0714e019`, workflow 46681708743:
+- lint, typecheck, 627 testes unitários e build passaram;
+- regressões SQL anteriores, D4 (86 por base) e D5/D6 (45 por base) passaram nas bases com/sem L;
+- o executor novo de calendário não conseguiu inicializar PostgreSQL com relógio congelado; essa prova NÃO passou e está em correção;
+- formatação e nova matriz visual ainda aguardam a rodada final.
+
+O novo teste de calendário usa somente cópias de dados sintéticos do PostgreSQL descartável, restaura constraints/triggers/grants antes de operar como authenticated e controla o relógio do processo com libfaketime. Não altera relógio do host, não adiciona bypass à aplicação, não possui URL remota nem portas de banco. É infraestrutura de teste, não JWT real ou Data API hospedada.
+
+Pendências de produto: vencimento igual ao corte resolvido e constituição depois de inativação ainda aguardam decisão específica. Até lá, vencimento coincidente bloqueia consolidação (sem prazo presumido), e a restrição anterior contra constituir nova obrigação para período inativo/retornado é preservada. Obrigações já registradas não são canceladas. Não há backfill: mensalidades só na competência corrente e avulsos/convidados somente em partidas elegíveis do dia corrente. Não há baixa de pagamentos; pending não implica inadimplência.
+
+Auditoria intermediária: 15 alertas no desenvolvimento (1 crítico cross-spawn, 1 alto body-parser, 13 moderados nas cadeias shadcn/TypeScript ESLint/Hono), zero em `npm audit --omit=dev`. Há correções indicadas pelo registry, mas nenhuma atualização indiscriminada foi aplicada. Mitigações: ferramentas somente em checkout confiável e CI descartável sem segredos, credenciais de checkout não persistidas e permissões de conteúdo somente leitura. Aceite residual não é presumido; revisar versões corrigidas em manutenção dedicada antes de uso com entradas não confiáveis.
+
+D permanece em andamento; não é parecer final de aprovação nem autorização de implantação. JWT real, Data API hospedada, SSR autenticado e transição real de meia-noite sob contenção não foram homologados.

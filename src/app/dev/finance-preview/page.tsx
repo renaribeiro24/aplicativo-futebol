@@ -21,14 +21,49 @@ export default async function FinanceDemo({
     owner,
     today: "2026-12-20",
     revenuesReady: true,
-    cyclePreview:{competence:"2026-12-01",cut_on:"2026-12-10",due_on:"2026-12-15"},
-    cycleNextPreview:{cut_on:"2027-01-10",due_on:"2027-01-15"},
-    cycleCanClose:true,
-    cycleSettings:manager?[{id,from:"2026-12-01",revision:1,cut:10,due:15,actor:"Gestor sintético"}]:[],
-    cycles:manager?[{id,competence:"2026-12-01",cut_on:"2026-12-10",due_on:"2026-12-15",amount_cents:8000}]:[],
-    eligibleMonthly:manager?[{player:other,name:"Jogador sintético",active:true}]:[],
-    currentModes:[{member:other,player:other,name:"Jogador sintético",type:"monthly",effectiveAt:"2026-12-10T20:00:00-03:00"}],
-    modeHistory:[],
+    cyclePreview: {
+      competence: "2026-12-01",
+      cut_on: "2026-12-10",
+      due_on: "2026-12-15",
+    },
+    cycleNextPreview: { cut_on: "2027-01-10", due_on: "2027-01-15" },
+    cycleCanClose: true,
+    cycleSettings: manager
+      ? [
+          {
+            id,
+            from: "2026-12-01",
+            revision: 1,
+            cut: 10,
+            due: 15,
+            actor: "Gestor sintético",
+          },
+        ]
+      : [],
+    cycles: manager
+      ? [
+          {
+            id,
+            competence: "2026-12-01",
+            cut_on: "2026-12-10",
+            due_on: "2026-12-15",
+            amount_cents: 8000,
+          },
+        ]
+      : [],
+    eligibleMonthly: manager
+      ? [{ player: other, name: "Jogador sintético", active: true }]
+      : [],
+    currentModes: [
+      {
+        member: other,
+        player: other,
+        name: "Jogador sintético",
+        type: "monthly",
+        effectiveAt: "2026-12-10T20:00:00-03:00",
+      },
+    ],
+    modeHistory: [],
     timezone: "America/Sao_Paulo",
     prices: [
       {
@@ -135,7 +170,11 @@ export default async function FinanceDemo({
   };
   const empty = {
     ...data,
-    cycleSettings:[],cycles:[],eligibleMonthly:[],currentModes:[],modeHistory:[],
+    cycleSettings: [],
+    cycles: [],
+    eligibleMonthly: [],
+    currentModes: [],
+    modeHistory: [],
     prices: [],
     guestPrices: [],
     members: [],
@@ -161,7 +200,36 @@ export default async function FinanceDemo({
         <FinancePanel
           slug="demonstracao-sintetica"
           data={q.view === "empty" ? empty : data}
-          revenues={manager?{from:"2026-12-01",until:"2026-12-20",category:"",offset:0,limit:50,has_more:false,total_cents:q.view==="empty"?"0":"4000",entries:q.view==="empty"?[]:[{id,description:"Contribuição extraordinária sintética",amount_cents:4000,received_on:"2026-12-19",category:"contribution",actor:"Gestor sintético",created_at:"2026-12-19T12:00:00-03:00",player:null,note:"Demonstração sem persistência"}]}:undefined}
+          revenues={
+            manager
+              ? {
+                  from: "2026-12-01",
+                  until: "2026-12-20",
+                  category: "",
+                  offset: 0,
+                  limit: 50,
+                  has_more: false,
+                  total_cents: q.view === "empty" ? "0" : "4000",
+                  entries:
+                    q.view === "empty"
+                      ? []
+                      : [
+                          {
+                            id,
+                            description:
+                              "Contribuição extraordinária sintética",
+                            amount_cents: 4000,
+                            received_on: "2026-12-19",
+                            category: "contribution",
+                            actor: "Gestor sintético",
+                            created_at: "2026-12-19T12:00:00-03:00",
+                            player: null,
+                            note: "Demonstração sem persistência",
+                          },
+                        ],
+                }
+              : undefined
+          }
           demo
         />
       )}

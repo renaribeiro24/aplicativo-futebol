@@ -39,6 +39,7 @@ function docker(args, input, allowFailure = false) {
     input,
     encoding: "utf8",
     maxBuffer: 8 * 1024 * 1024,
+    timeout: 120000,
   });
   if (result.error) throw result.error;
   if (result.status !== 0 && !allowFailure)
@@ -1612,8 +1613,15 @@ try {
         " assertions",
     );
   }
-  if(cycleMigration&&revenueMigration)await runFinancialCalendar({docker,sql,container,image,randomUUID,sleep});
-
+  if (cycleMigration && revenueMigration)
+    await runFinancialCalendar({
+      docker,
+      sql,
+      container,
+      image,
+      randomUUID,
+      sleep,
+    });
 } finally {
   docker(["rm", "--force", "--volumes", container], undefined, true);
 }

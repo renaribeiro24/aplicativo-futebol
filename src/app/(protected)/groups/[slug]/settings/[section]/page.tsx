@@ -41,6 +41,7 @@ export default async function SettingsSection({
   const context = await loadManagedGroup(slug);
   if (section === "finance") {
     const data = await loadFinance(context.group.id);
+    if (data?.revenuesReady === true) redirect(`/groups/${slug}/finance`);
     if (data) return <FinancePanel data={data} slug={slug} />;
   }
 
