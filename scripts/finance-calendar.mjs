@@ -298,13 +298,13 @@ export async function runFinancialCalendar({
           "commit;",
         session(803) +
           rpc("mode_set", g, {
-            id: member(1204),
-            type: "monthly",
+            id: member(1201),
+            type: "casual",
             from: "2026-12-20",
           }) +
           "commit;",
       ],
-      "cycle close and late modality serialize under real group-lock contention",
+      "cycle close and post-cut modality change serialize under real group-lock contention",
     );
     await race(
       [
@@ -397,9 +397,10 @@ export async function runFinancialCalendar({
     );
     assert(
       own.obligations.length === 1 &&
+        own.currentModes[0].type === "casual" &&
         own.audit.length === 0 &&
         own.cycleSettings.length === 0,
-      "player own-only debt and no administrative audit",
+      "player own-only debt preserves monthly cutoff source despite current casual mode",
     );
     local(
       session(803) +
