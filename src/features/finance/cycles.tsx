@@ -180,6 +180,9 @@ export function FinancialCycles({
                 {category(m.type)} · {text(m, "effectiveAt")} · fuso{" "}
                 {text(m, "timezone")}
                 {manager && " · " + text(m, "actor")}
+                {m.scopeCurrent === false && (
+                  <p>Período encerrado: sem efeito no retorno.</p>
+                )}
               </li>
             ))}
           </ul>

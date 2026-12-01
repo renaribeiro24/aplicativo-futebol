@@ -534,6 +534,9 @@ export function FinancePanel({
                   ? "Revogada para efeitos futuros"
                   : "Vigência registrada"}
               </p>
+              {e.scopeCurrent === false && (
+                <p>Período encerrado: esta isenção não se aplica ao retorno.</p>
+              )}
               {manager && (
                 <p>
                   {text(e, "actor")} · {text(e, "note")}

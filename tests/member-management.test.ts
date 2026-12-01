@@ -1,3 +1,4 @@
+import {parseMemberData} from "@/features/members/model";
 import { describe, it, expect, vi } from "vitest";
 import {
   emailValid,
@@ -105,4 +106,10 @@ describe("member management boundaries", () => {
       }),
     ).toEqual({ state: "failed" });
   });
+});
+
+describe("period-scoped modality history",()=>{
+ const data=(flag:unknown)=>({role:"owner",members:[{id:"member",name:"Synthetic",nickname:null,avatar:null,role:"player",status:"active",email:null,billing:"casual",periods:[],terms:[{id:"old-event",type:"monthly",from:"2027-01-01",until:null,period:"old-period",revision:true,effectiveLocal:"01/01/2027 00:00:00",periodClosed:flag}]}],invitations:[],links:[],requests:[]});
+ it("keeps a retired future revision separate from the returned member current modality",()=>{const result=parseMemberData(data(true));expect(result.members[0].billing).toBe("casual");expect(result.members[0].terms[0].periodClosed).toBe(true);});
+ it("rejects an unverified period-scope flag",()=>expect(()=>parseMemberData(data("true"))).toThrow());
 });

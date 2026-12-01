@@ -195,6 +195,11 @@ export function MembersPanel({
                                 : t.until
                                   ? date(t.until) + " (fim exclusivo)"
                                   : "sem encerramento"}
+                              {t.periodClosed === true && (
+                                <span className="block text-muted-foreground">
+                                  Período encerrado: sem efeito no retorno.
+                                </span>
+                              )}
                             </li>
                           ))}
                         </ul>

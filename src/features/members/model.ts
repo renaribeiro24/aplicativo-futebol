@@ -7,6 +7,7 @@ export type Term = {
   until: string | null;
   period: string | null;
   revision?: boolean;
+  periodClosed?: boolean;
   effectiveLocal?: string;
 };
 export type Member = {
@@ -98,6 +99,7 @@ export function parseMemberData(value: unknown): MemberData {
         }),
         terms: arr(m.terms).map((t) => {
           const z = object(t);
+          if(z.periodClosed!==undefined && typeof z.periodClosed!=="boolean")throw Error("Invalid member period flag");
           if (z.type !== "monthly" && z.type !== "casual")
             throw Error("Invalid billing");
           return {
@@ -107,7 +109,7 @@ export function parseMemberData(value: unknown): MemberData {
             until: nullable(z.until),
             period: nullable(z.period),
             ...(z.revision === true
-              ? { revision: true, effectiveLocal: str(z.effectiveLocal) }
+              ? { revision: true, effectiveLocal: str(z.effectiveLocal), ...(typeof z.periodClosed==="boolean"?{periodClosed:z.periodClosed}:{}) }
               : {}),
           };
         }),
