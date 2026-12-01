@@ -63,7 +63,15 @@ try {
           const q = r.request();
           if (q.url().startsWith(base + "/") && q.method() === "GET")
             return r.continue();
-          unexpected.push({ method: q.method(), type: q.resourceType() });
+          const url = new URL(q.url());
+          unexpected.push({
+            method: q.method(),
+            type: q.resourceType(),
+            origin: url.origin === base ? "same_origin" : "external",
+            path: url.origin === base
+              ? url.pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, ":id").slice(0,160)
+              : "[redacted]",
+          });
           return r.abort();
         });
         assert.equal(
@@ -202,7 +210,7 @@ try {
           fullPage: true,
         });
         assert.equal(errors, 0);
-        assert.equal(unexpected.length, 0);
+        assert.equal(unexpected.length, 0, JSON.stringify({device,width,theme,scene:name,requests:unexpected}));
         scenarios.push({
           name,
           result: "PASS",

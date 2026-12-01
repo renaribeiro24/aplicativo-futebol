@@ -473,7 +473,14 @@ export async function runFinancialCalendar({
       ),
     );
     const oldMember = member(1201);
-    local(session(801)+"select public.set_member_role("+q(g)+","+q(oldMember)+",'admin');commit;");
+    local(
+      session(801) +
+        "select public.set_member_role(" +
+        q(g) +
+        "," +
+        q(oldMember) +
+        ",'admin');commit;",
+    );
     local(
       session(801) +
         rpc("exempt_period", g, {
@@ -563,7 +570,8 @@ export async function runFinancialCalendar({
     );
     const self = memberProjection.members.find((m) => m.id === oldMember);
     assert(
-      self.role === "player" && self.status === "active" &&
+      self.role === "player" &&
+        self.status === "active" &&
         self.billing === "casual" &&
         self.terms.some(
           (t) =>
