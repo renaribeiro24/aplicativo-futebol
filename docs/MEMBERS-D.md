@@ -185,7 +185,6 @@ As regras históricas acima foram substituídas, no que indicado, pela instruç�
 ### Migrations novas, somente preparadas
 
 Nomes gerados oficialmente pela Supabase CLI no workflow 46673063667:
-
 - `20261201145653_member_financial_close_price_fix.sql`: integra a correção antes avaliada como proposta. Rejeita fim ausente/nulo/infinito antes de consultar recibo; preserva replay válido. Renova relógio depois da espera de advisory lock e também após a gravação de preço/encerramento, antes de recibo/auditoria, cobrindo esperas posteriores de linha/índice com rollback em caso de passagem de data.
 - `20261201145655_member_financial_cycles.sql`: versões imutáveis de datas por competência; ciclos e coortes consolidados; revisões de modalidade. Mantém os termos e obrigações antigos, sem preenchimento automático.
 - `20261201145656_member_financial_extra_revenues.sql`: receitas recebidas independentes, positivas em centavos, sem jogador obrigatório, somente gestores.
@@ -213,7 +212,6 @@ Proposta ainda NÃO ativada: correção por evento compensatório que referencia
 ### Evidências intermediárias e limites
 
 No SHA `2a2e75af55753c9e417f95f9d28d2fab0714e019`, workflow 46681708743:
-
 - lint, typecheck, 627 testes unitários e build passaram;
 - regressões SQL anteriores, D4 (86 por base) e D5/D6 (45 por base) passaram nas bases com/sem L;
 - o executor novo de calendário não conseguiu inicializar PostgreSQL com relógio congelado; essa prova NÃO passou e está em correção;
@@ -226,3 +224,19 @@ Pendências de produto: vencimento igual ao corte resolvido e constituição dep
 Auditoria intermediária: 15 alertas no desenvolvimento (1 crítico cross-spawn, 1 alto body-parser, 13 moderados nas cadeias shadcn/TypeScript ESLint/Hono), zero em `npm audit --omit=dev`. Há correções indicadas pelo registry, mas nenhuma atualização indiscriminada foi aplicada. Mitigações: ferramentas somente em checkout confiável e CI descartável sem segredos, credenciais de checkout não persistidas e permissões de conteúdo somente leitura. Aceite residual não é presumido; revisar versões corrigidas em manutenção dedicada antes de uso com entradas não confiáveis.
 
 D permanece em andamento; não é parecer final de aprovação nem autorização de implantação. JWT real, Data API hospedada, SSR autenticado e transição real de meia-noite sob contenção não foram homologados.
+
+### Restrição adicional identificada — corte no fim do mês
+
+Se o corte for o último dia (inclusive após ajuste de fevereiro/meses curtos), o fechamento inclusivo só ocorre no mês seguinte. A restrição preservada de constituição na competência corrente impede então constituir a competência do corte. Foi solicitada decisão expressa sobre uma janela limitada após o fechamento e até o próximo corte, sem liberar competências antigas. Essa ampliação NÃO foi ativada nem tratada como backfill autorizado. Os casos permanecem bloqueados até decisão do produto.
+
+A modalidade também renova a referência temporal após adquirir o lock do integrante: se a data selecionada passou durante a espera, a operação é recusada em vez de registrar uma alteração retroativa.
+
+### Rodada intermediária 46683542712
+
+SHA `9caf8b9b8d33d79cad70eacf7774ee1e248e31a6`: lint, typecheck, 627 testes e build passaram. A interface financeira passou 4 matrizes/20 cenas; localização, Integrantes e histórico esportivo também passaram suas demonstrações isoladas. Screenshots e relatórios ficam nos artefatos do workflow, inclusive `isolated-finance-d-ui` (`work/finance-ui`). Não são testes de persistência ou autenticação hospedada.
+
+A rodada não é CI final aprovado: PostgreSQL com relógio controlado encerrou durante a inicialização e a formatação de três scripts precisava ajuste. O teste mantém essa falha explícita; não foi removido nem convertido em PASS. A inicialização foi separada da execução sob relógio controlado e a próxima rodada preserva logs do contêiner encerrado para diagnóstico.
+
+A referência opcional de uma Receita Avulsa está limitada, nesta implementação, a integrante permanente do mesmo grupo, inclusive histórico/inativo. Pessoas externas ou convidados ocasionais podem contribuir sem vínculo obrigatório no lançamento; não se cria associação automática de identidade. Ampliação dessa referência depende de modelagem específica.
+
+As tarifas gerais continuam compartilhadas com os integrantes ativos conforme as permissões anteriores; históricos individuais, atores administrativos e receitas permanecem restritos. A leitura administrativa de receitas não se confunde com demonstrativo coletivo para jogadores.

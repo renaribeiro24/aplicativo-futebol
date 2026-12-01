@@ -194,6 +194,8 @@ begin
  if typ is null or typ not in ('monthly','casual')or m is null or not isfinite(m)or m<today then raise exception 'Today or future modality required'using errcode='23514';end if;
  select gm.player_id,pp.id into pid,period_id from public.group_members gm join public.member_participation_periods pp on pp.member_id=gm.id and pp.ended_at is null where gm.group_id=g and gm.id=mid and gm.status='active'and gm.role in ('owner','admin','player')for update of gm;
  if not found then raise exception 'Active permanent member required'using errcode='42501';end if;
+ stamp:=clock_timestamp();today:=(stamp at time zone zone)::date;
+ if m<today then raise exception 'Modality date passed while waiting; reload'using errcode='23514';end if;
  at_time:=case when m=today then stamp else m::timestamp at time zone zone end;
  insert into private.financial_mode_events(group_id,player_id,participation_period_id,billing_type,effective_at,timezone,actor)
  values(g,pid,period_id,typ,at_time,zone,u)returning id into rid;
@@ -285,7 +287,307 @@ if op in ('guest_price','close_guest_price','price','close_price') and actor_rol
 -- Reject structurally invalid closures even when an old false-success receipt exists.
 if op='close_price' then
  d:=(payload->>'until')::date;
- if d is null or not isfinite(d) then raise exception 'Explicit finite closure required' using errcode='23514';end if;
+ if d is null or not isfinite(d)or(payload->>'until')!~'^[0-9]{4}-[0-9]{2}-[0-9]{2} using errcode='23514';end if;
+end if;
+perform pg_advisory_xact_lock(hashtextextended('finance:'||u::text,0));
+h:=sha256(convert_to(jsonb_build_array(op,g,payload)::text,'UTF8'));
+select * into rec from private.finance_receipts where actor=u and request=req;
+if found then if rec.input_hash<>h then raise exception 'Request changed' using errcode='22023';end if;return rec.result;end if;
+-- Refresh temporal validation after lock waits; cached valid replays above remain unchanged.
+if op in ('price','close_price','guest_price','close_guest_price') then
+ now_at:=clock_timestamp();today:=(now_at at time zone zone)::date;
+end if;
+note:=nullif(btrim(payload->>'note'),'');if char_length(note)>500 then raise exception 'Note too long' using errcode='23514';end if;
+if op='guest_price' then
+ d:=(payload->>'from')::date;until_d:=(payload->>'until')::date;amount:=(payload->>'amount')::integer;
+ if d is null or not isfinite(d) or d<today then raise exception 'No past prices' using errcode='23514';end if;
+ insert into private.guest_prices(group_id,amount_cents,effective_from,effective_until,actor) values(g,amount,d,until_d,u) returning id into rid;
+elsif op='close_guest_price' then
+ select * into gp from private.guest_prices where group_id=g and id=(payload->>'id')::uuid for update;
+ d:=(payload->>'until')::date;
+ if not found or d is null or not isfinite(d) or d<=today or d<=gp.effective_from or gp.effective_until is not null then raise exception 'Future independent closure required' using errcode='23514';end if;
+ update private.guest_prices set effective_until=d where id=gp.id;rid:=gp.id;
+elsif op='price' then
+ if(payload->>'monthly_enabled')::boolean and payload->>'due_day' is null then
+ select st.due_day into legacy_due from private.financial_cycle_settings st where st.group_id=g and st.effective_competence<=date_trunc('month',(payload->>'from')::date)::date order by st.effective_competence desc,st.revision desc limit 1;
+ if legacy_due is null then raise exception 'Configure financial cycle before enabling monthly prices'using errcode='23514';end if;
+ payload:=jsonb_set(payload,'{due_day}',to_jsonb(legacy_due));
+ end if;
+ insert into public.group_pricing_policies(group_id,monthly_enabled,monthly_amount_cents,casual_enabled,casual_amount_cents,due_day,effective_from,effective_until)
+ values(g,(payload->>'monthly_enabled')::boolean,(payload->>'monthly_amount_cents')::integer,(payload->>'casual_enabled')::boolean,(payload->>'casual_amount_cents')::integer,(payload->>'due_day')::smallint,(payload->>'from')::date,(payload->>'until')::date) returning id into rid;
+elsif op='close_price' then
+ if d<=today then raise exception 'Explicit future closure required' using errcode='23514';end if;
+ update public.group_pricing_policies set effective_until=d where id=(payload->>'id')::uuid and group_id=g and effective_until is null returning id into rid;
+ if not found then raise exception 'Policy unavailable' using errcode='42501';end if;
+elsif op in ('issue_monthly','issue_match') then
+ pid:=(payload->>'player')::uuid;v_kind:=case when op='issue_monthly' then 'monthly' else payload->>'kind' end;
+ if op='issue_monthly' then
+ d:=(payload->>'competence')::date;
+ if d is null or d<>date_trunc('month',today)::date then raise exception 'Explicit current competence only' using errcode='23514';end if;
+ service:=d::timestamp at time zone zone;
+ select * into ob from private.financial_obligations where group_id=g and player_id=pid and competence=d and financial_obligations.kind='monthly';
+ else
+ if game.status<>'completed' or game.starts_at>now_at or (game.starts_at at time zone zone)::date<>today or v_kind is null or v_kind not in ('casual','guest') then raise exception 'Confirmed completed current-day match required' using errcode='23514';end if;
+ service:=game.starts_at;d:=(service at time zone zone)::date;aid:=(payload->>'attendance')::uuid;
+ if v_kind='guest' then
+ select player_id into pid from private.occasional_attendance where id=aid and group_id=g and match_id=mid and status='confirmed';
+ if not found then raise exception 'Participation unavailable' using errcode='42501';end if;
+ select * into ob from private.financial_obligations where guest_attendance_id=aid;
+ else
+ select player_id into pid from public.match_attendance where id=aid and group_id=g and match_id=mid and status='confirmed';
+ if not found then raise exception 'Participation unavailable' using errcode='42501';end if;
+ select * into ob from private.financial_obligations where member_attendance_id=aid;
+ end if;
+ end if;
+ if ob.id is not null then rid:=ob.id;
+ else
+ if v_kind='monthly' then
+ select src.period_id,src.term_id,src.policy_id,src.amount,src.due,src.service_at into period.id,term.id,policy.id,amount,due,service
+ from private.financial_monthly_terms(g,pid,d) src;
+ if not found then raise exception 'Applicable monthly participation, classification and price required' using errcode='23514';end if;
+ elsif v_kind='casual' then
+ select pp.* into period from public.member_participation_periods pp join public.group_members m on m.id=pp.member_id
+ where pp.group_id=g and pp.player_id=pid and pp.started_at<=service and pp.ended_at is null and m.status='active' and m.role in ('owner','admin','player');
+ if not found then raise exception 'Active participation at service required' using errcode='23514';end if;
+ select src.term_id,src.mode_event_id,src.billing_type into term.id,mode_event,term.billing_type from private.financial_mode_at(g,pid,period.id,service)src;
+ if not found or term.billing_type is distinct from 'casual' then raise exception 'Applicable casual classification required'using errcode='23514';end if;
+ select * into policy from public.group_pricing_policies where group_id=g and effective_from<=d and (effective_until is null or effective_until>d);
+ if not found or (v_kind='monthly' and not policy.monthly_enabled) or (v_kind='casual' and not policy.casual_enabled) then raise exception 'Applicable explicit price required' using errcode='23514';end if;
+ amount:=case when v_kind='monthly' then policy.monthly_amount_cents else policy.casual_amount_cents end;
+ else
+ select * into gp from private.guest_prices where group_id=g and effective_from<=d and (effective_until is null or effective_until>d);
+ if not found then raise exception 'Explicit guest price required' using errcode='23514';end if;amount:=gp.amount_cents;
+ end if;
+ if v_kind<>'monthly' then
+ due:=(payload->>'due')::date;
+ if due is null or not isfinite(due) or due<today then raise exception 'Explicit nonpast due date required' using errcode='23514';end if;
+ end if;
+ insert into private.financial_obligations(group_id,player_id,kind,competence,match_id,member_attendance_id,guest_attendance_id,participation_period_id,term_id,mode_event_id,policy_id,guest_price_id,amount_cents,due_on,service_at,actor)
+ values(g,pid,v_kind,case when v_kind='monthly' then d end,mid,case when v_kind='casual' then aid end,case when v_kind='guest' then aid end,case when v_kind<>'guest' then period.id end,case when v_kind<>'guest' then term.id end,case when v_kind<>'guest' then mode_event end,case when v_kind<>'guest' then policy.id end,case when v_kind='guest' then gp.id end,amount,due,service,u) returning id into rid;
+ select * into ex from private.financial_exemptions where group_id=g and player_id=pid and private.financial_exemptions.kind=v_kind and participation_period_id is not distinct from (case when v_kind<>'guest' then period.id else null::uuid end)
+ and starts_at<=service and (ends_at is null or ends_at>service) and (revoked_at is null or revoked_at>service) order by created_at desc limit 1;
+ if found then insert into private.obligation_waivers(obligation_id,group_id,exemption_id,actor,note) values(rid,g,ex.id,u,'Total period exemption');end if;
+ end if;
+elsif op='exempt_period' then
+ pid:=(payload->>'player')::uuid;v_kind:=payload->>'kind';service:=(payload->>'starts')::timestamptz;
+ if service is null or not isfinite(service) or service<now_at then raise exception 'Future exemption required' using errcode='23514';end if;
+ if v_kind='guest' then
+ if not exists(select 1 from public.players where id=pid and origin_group_id=g and user_id is null and deleted_at is null) then raise exception 'Group guest required' using errcode='42501';end if;
+ else
+ select pp.id into scope from public.member_participation_periods pp join public.group_members m on m.id=pp.member_id where pp.group_id=g and pp.player_id=pid and pp.ended_at is null and m.status='active' and m.role in ('owner','admin','player');
+ if not found then raise exception 'Active member required' using errcode='42501';end if;
+ end if;
+ insert into private.financial_exemptions(group_id,player_id,participation_period_id,kind,starts_at,ends_at,actor,note)
+ values(g,pid,scope,v_kind,service,(payload->>'ends')::timestamptz,u,note) returning id into rid;
+elsif op='revoke_exemption' then
+ select * into ex from private.financial_exemptions where group_id=g and id=(payload->>'id')::uuid for update;
+ if not found or ex.revoked_at is not null then raise exception 'Exemption unavailable' using errcode='42501';end if;
+ update private.financial_exemptions set revoked_at=now_at,revoked_by=u where id=ex.id;rid:=ex.id;
+elsif op='waive' then
+ select * into ob from private.financial_obligations where group_id=g and id=(payload->>'id')::uuid;
+ if not found then raise exception 'Obligation unavailable' using errcode='42501';end if;
+ insert into private.obligation_waivers(obligation_id,group_id,actor,note) values(ob.id,g,u,note) on conflict(obligation_id) do nothing;
+ rid:=ob.id;
+end if;
+
+-- An INSERT exclusion check or a target-row UPDATE can wait after the first clock check.
+-- Revalidate after the write, before receipts/audit; raising here rolls the whole operation back.
+if op in ('price','guest_price','close_price','close_guest_price') then
+ now_at:=clock_timestamp();today:=(now_at at time zone zone)::date;
+ if op in ('price','guest_price') then
+  d:=(payload->>'from')::date;
+  if d is null or not isfinite(d)or d<today then raise exception 'No past prices after lock wait'using errcode='23514';end if;
+ else
+  d:=(payload->>'until')::date;
+  if d is null or not isfinite(d)or d<=today then raise exception 'Future closure required after lock wait'using errcode='23514';end if;
+ end if;
+end if;
+result:=jsonb_build_object('id',rid);
+insert into private.finance_receipts values(u,req,h,result);
+insert into private.finance_audit(group_id,actor,operation,target,note) values(g,u,op,rid,note);
+return result;
+end$$;
+
+
+create or replace function private.member_command_impl(p_operation text,p_group_id uuid,p_request_id uuid,p_payload jsonb)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare
+ u uuid:=private.auth_user_id(); e text; r text; gid uuid:=p_group_id;
+ inv public.group_invitations%rowtype; l private.member_join_links%rowtype;
+ q private.member_join_requests%rowtype; receipt private.member_receipts%rowtype;
+ h text; recipient text; mode text; rid uuid; mid uuid; pid uuid; result jsonb;
+ stamp timestamptz:=clock_timestamp(); today date; scope uuid; last_try timestamptz;
+begin
+ if u is null then raise exception 'Authentication required' using errcode='42501'; end if;
+ if jsonb_typeof(p_payload)<>'object' or octet_length(p_payload::text)>8192 then raise exception 'Invalid request' using errcode='22023'; end if;
+ if p_operation not in ('data','create_invitation','create_link','revoke_invitation','revoke_link','preview','accept','request','review','billing','finish_delivery') then raise exception 'Unknown operation' using errcode='22023'; end if;
+ if p_operation in ('preview','accept','request') then
+  e:=private.member_verified_email();
+  if e is null then raise exception 'Confirmed account required' using errcode='42501'; end if;
+  h:=p_payload->>'token_hash';
+  if h is null or h!~'^[0-9a-f]{64}$' then raise exception 'Invalid invitation' using errcode='22023'; end if;
+  if p_payload->>'kind'='individual' then
+   select * into inv from public.group_invitations where token_hash=h;
+   if not found or inv.recipient_email is null or inv.recipient_email<>e then raise exception 'Invitation unavailable' using errcode='42501'; end if;
+   gid:=inv.group_id;
+  elsif p_payload->>'kind'='shared' and p_operation<>'accept' then
+   select * into l from private.member_join_links where token_hash=h;
+   if not found then raise exception 'Link unavailable' using errcode='42501'; end if;
+   gid:=l.group_id;
+  else raise exception 'Invalid invitation type' using errcode='22023'; end if;
+ end if;
+ -- Every mutating path shares tenant-first lock order and revalidates afterwards.
+ perform 1 from public.groups where id=gid and deleted_at is null for update;
+ if not found then raise exception 'Group unavailable' using errcode='42501'; end if;
+ -- A waiter must not accept a token that expired while another transaction held the group.
+ stamp:=clock_timestamp();
+ r:=private.group_role(gid);
+ select (stamp at time zone timezone)::date into today from public.groups where id=gid;
+ if p_operation not in ('preview','accept','request','data') then perform private.require_manager(gid); end if;
+
+ if p_operation='data' then
+  if r is null or r not in ('owner','admin','player') then raise exception 'Group unavailable' using errcode='42501'; end if;
+  select jsonb_build_object('role',r,'members',coalesce(jsonb_agg(jsonb_build_object(
+   'id',m.id,'name',p.name,'nickname',p.nickname,'avatar',pr.avatar_url,'role',m.role,'status',m.status,
+   'email',case when r in ('owner','admin') then c.verified_email end,
+   'billing',case when r in ('owner','admin') or p.user_id=u then
+    (select md.billing_type from private.financial_mode_at(gid,p.id,period.id,clock_timestamp())md) end,
+   'periods',(select coalesce(jsonb_agg(jsonb_build_object('start',mp.started_at,'end',mp.ended_at) order by mp.started_at),'[]'::jsonb) from public.member_participation_periods mp where mp.member_id=m.id),
+   'terms',case when r in ('owner','admin') or p.user_id=u then
+    (select coalesce(jsonb_agg(jsonb_build_object('id',bt.id,'type',bt.billing_type,'from',bt.effective_from,'until',bt.effective_until,'period',bt.participation_period_id) order by bt.effective_from desc),'[]'::jsonb)
+     from public.member_billing_terms bt where bt.group_id=gid and bt.player_id=p.id) ||
+    (select coalesce(jsonb_agg(jsonb_build_object('id',ev.id,'type',ev.billing_type,'from',(ev.effective_at at time zone ev.timezone)::date,'until',null,'period',ev.participation_period_id,'revision',true,'effectiveLocal',to_char(ev.effective_at at time zone ev.timezone,'DD/MM/YYYY HH24:MI:SS'))order by ev.effective_at desc,ev.created_at desc),'[]'::jsonb)from private.financial_mode_events ev where ev.group_id=gid and ev.player_id=p.id) else '[]'::jsonb end
+  ) order by p.name,m.id),'[]'::jsonb)) into result
+  from public.group_members m join public.players p on p.id=m.player_id
+  left join public.profiles pr on pr.id=p.user_id
+  left join private.member_contacts c on c.group_id=m.group_id and c.member_id=m.id
+  left join public.member_participation_periods period on period.member_id=m.id and period.ended_at is null
+  where m.group_id=gid and m.role<>'guest' and (r in ('owner','admin') or m.status='active');
+  if r in ('owner','admin') then
+   result:=result||jsonb_build_object(
+    'invitations',(select coalesce(jsonb_agg(jsonb_build_object('id',i.id,'email',i.recipient_email,'expires',i.expires_at,'accepted',i.accepted_at,'revoked',i.revoked_at,
+       'delivery',(select d.state from private.member_deliveries d where d.invitation_id=i.id)) order by i.created_at desc),'[]'::jsonb) from public.group_invitations i where i.group_id=gid and i.recipient_email is not null),
+    'links',(select coalesce(jsonb_agg(jsonb_build_object('id',a.id,'label',a.label,'max',a.max_uses,'used',a.uses_count,'revoked',a.revoked_at) order by a.created_at desc),'[]'::jsonb) from private.member_join_links a where a.group_id=gid),
+    'requests',(select coalesce(jsonb_agg(jsonb_build_object('id',a.id,'name',a.name,'email',a.verified_email,'state',case when a.state='pending' and a.created_at<stamp-interval '30 days' then 'expired' else a.state end,'created',a.created_at) order by a.created_at desc),'[]'::jsonb) from private.member_join_requests a where a.group_id=gid));
+  end if;
+  return result;
+ end if;
+
+ if p_operation in ('create_invitation','create_link') then
+  if p_request_id is null then raise exception 'Idempotency required' using errcode='22023'; end if;
+  -- Same actor across groups is serialized before looking up a receipt.
+  perform pg_advisory_xact_lock(hashtextextended('member-request:'||u::text,0));
+  h:=encode(sha256(convert_to(jsonb_build_object('op',p_operation,'group',gid,'payload',p_payload)::text,'UTF8')),'hex');
+  select * into receipt from private.member_receipts where actor=u and request_id=p_request_id;
+  if found then
+   if receipt.payload_hash<>h then raise exception 'Request changed' using errcode='22023'; end if;
+   return receipt.result;
+  end if;
+  if (p_payload->>'token_hash') is null or (p_payload->>'token_hash')!~'^[0-9a-f]{64}$' then raise exception 'Invalid token hash' using errcode='22023'; end if;
+  if p_operation='create_invitation' then
+   recipient:=lower(btrim(p_payload->>'email'));mode:=p_payload->>'delivery';
+   if recipient is null or char_length(recipient)>254 or recipient!~'^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' or mode not in ('manual','automatic') or mode is null then raise exception 'Invalid recipient' using errcode='22023'; end if;
+   if mode='automatic' then
+    perform pg_advisory_xact_lock(hashtextextended('member-email:'||recipient,0));
+    select last_reserved_at into last_try from private.member_email_budget where recipient_hash=encode(sha256(convert_to(recipient,'UTF8')),'hex') for update;
+    if last_try is not null and last_try>stamp-interval '24 hours' then raise exception 'Automatic email limited to one attempt per 24 hours' using errcode='P4290'; end if;
+    insert into private.member_email_budget(recipient_hash,last_reserved_at) values(encode(sha256(convert_to(recipient,'UTF8')),'hex'),stamp)
+    on conflict(recipient_hash) do update set last_reserved_at=excluded.last_reserved_at;
+   end if;
+   update public.group_invitations set revoked_at=stamp,revocation_reason=case when expires_at<=stamp then 'expired' else 'rotated' end
+    where group_id=gid and recipient_email=recipient and accepted_at is null and revoked_at is null;
+   insert into public.group_invitations(group_id,token_hash,role,expires_at,max_uses,created_by,recipient_email)
+    values(gid,p_payload->>'token_hash','player',stamp+interval '30 days',1,u,recipient) returning id into rid;
+   if mode='automatic' then
+    -- Explicit hard gate: no provider credentials/transport, never report delivered.
+    insert into private.member_deliveries(group_id,invitation_id,state,finished_at,error_code)
+     values(gid,rid,'blocked',stamp,'delivery_disabled');
+   end if;
+   result:=jsonb_build_object('id',rid,'delivery',case when mode='automatic' then 'blocked' else 'manual' end);
+  else
+   if char_length(btrim(coalesce(p_payload->>'label',''))) not between 1 and 80 then raise exception 'Invalid label' using errcode='22023'; end if;
+   if p_payload->>'max_uses' is not null and ((p_payload->>'max_uses')!~'^[0-9]{1,8}$' or (p_payload->>'max_uses')::int<1) then raise exception 'Invalid limit' using errcode='22023'; end if;
+   insert into private.member_join_links(group_id,token_hash,label,max_uses,created_by)
+    values(gid,p_payload->>'token_hash',btrim(p_payload->>'label'),(p_payload->>'max_uses')::integer,u) returning id into rid;
+   result:=jsonb_build_object('id',rid);
+  end if;
+  insert into private.member_receipts(actor,request_id,payload_hash,result) values(u,p_request_id,h,result);
+ elsif p_operation in ('preview','accept') and inv.id is not null then
+  select * into inv from public.group_invitations where id=inv.id for update;
+  if inv.recipient_email<>e then raise exception 'Invitation unavailable' using errcode='42501'; end if;
+  if inv.accepted_by is not null then
+   if inv.accepted_by<>u then raise exception 'Invitation unavailable' using errcode='42501'; end if;
+   if not exists(select 1 from public.group_members where id=inv.accepted_member_id and group_id=gid and status='active' and role in ('owner','admin','player')) then raise exception 'Return requires new invitation' using errcode='P4092'; end if;
+   return jsonb_build_object('accepted',true,'member',inv.accepted_member_id);
+  end if;
+  if inv.revoked_at is not null or inv.expires_at<=stamp or inv.role<>'player' or inv.uses_count<>0 or inv.max_uses<>1 then raise exception 'Invitation unavailable' using errcode='42501'; end if;
+  if p_operation='preview' then return jsonb_build_object('group',(select name from public.groups where id=gid),'kind','individual'); end if;
+  perform private.ensure_my_identity_impl(left(coalesce(nullif(btrim(p_payload->>'name'),''),split_part(e,'@',1)),80));
+  mid:=private.member_admit(gid,u,e,'individual');
+  update public.group_invitations set accepted_by=u,accepted_at=stamp,accepted_member_id=mid,uses_count=1 where id=inv.id;
+  result:=jsonb_build_object('accepted',true,'member',mid,'slug',(select slug from public.groups where id=gid));
+ elsif p_operation in ('preview','request') and l.id is not null then
+  select * into l from private.member_join_links where id=l.id for update;
+  if l.revoked_at is not null or (l.max_uses is not null and l.uses_count>=l.max_uses) then raise exception 'Link unavailable' using errcode='42501'; end if;
+  if p_operation='preview' then return jsonb_build_object('group',(select name from public.groups where id=gid),'kind','shared'); end if;
+  if exists(select 1 from public.group_members m join public.players p on p.id=m.player_id where m.group_id=gid and p.user_id=u) then raise exception 'Existing members return by individual invitation' using errcode='P4092'; end if;
+  perform private.ensure_my_identity_impl(left(coalesce(nullif(btrim(p_payload->>'name'),''),split_part(e,'@',1)),80));
+  update private.member_join_requests set state='expired',reviewed_at=stamp where group_id=gid and applicant_id=u and state='pending' and created_at<stamp-interval '30 days';
+  select id into rid from private.member_join_requests where group_id=gid and applicant_id=u and state='pending';
+  if rid is null then
+   insert into private.member_join_requests(group_id,link_id,applicant_id,verified_email,name)
+    select gid,l.id,u,e,p.name from public.players p where p.user_id=u returning id into rid;
+  end if;
+  result:=jsonb_build_object('id',rid,'state','pending');
+ elsif p_operation='review' then
+  select * into q from private.member_join_requests where id=(p_payload->>'id')::uuid and group_id=gid for update;
+  if not found or q.state<>'pending' then raise exception 'Request unavailable' using errcode='P4090'; end if;
+  if q.created_at<stamp-interval '30 days' then raise exception 'Request expired' using errcode='P4090'; end if;
+  if p_payload->>'decision'='approve' then
+   select * into l from private.member_join_links where id=q.link_id for update;
+   if l.revoked_at is not null or (l.max_uses is not null and l.uses_count>=l.max_uses) then raise exception 'Link unavailable' using errcode='42501'; end if;
+   -- Confirmed email is captured by the applicant's authenticated request. No manager chooses identity.
+   mid:=private.member_admit(gid,q.applicant_id,q.verified_email,'request');
+   update private.member_join_links set uses_count=uses_count+1 where id=l.id;
+   update private.member_join_requests set state='approved',member_id=mid,reviewed_by=u,reviewed_at=stamp where id=q.id;
+  elsif p_payload->>'decision'='reject' then
+   update private.member_join_requests set state='rejected',reviewed_by=u,reviewed_at=stamp where id=q.id;
+  else raise exception 'Invalid decision' using errcode='22023'; end if;
+  result:=jsonb_build_object('state',case when mid is null then 'rejected' else 'approved' end);
+ elsif p_operation='revoke_invitation' then
+  update public.group_invitations set revoked_at=coalesce(revoked_at,stamp),revocation_reason='revoked'
+   where id=(p_payload->>'id')::uuid and group_id=gid and accepted_at is null returning id into rid;
+  if rid is null then raise exception 'Invitation unavailable' using errcode='P4090'; end if;
+  result:=jsonb_build_object('revoked',true);
+ elsif p_operation='revoke_link' then
+  update private.member_join_links set revoked_at=coalesce(revoked_at,stamp)
+   where id=(p_payload->>'id')::uuid and group_id=gid returning id into rid;
+  if rid is null then raise exception 'Link unavailable' using errcode='P4090'; end if;
+  result:=jsonb_build_object('revoked',true);
+ elsif p_operation='billing' then
+  p_request_id:=coalesce(p_request_id,gen_random_uuid());
+  if exists(select 1 from private.finance_receipts where actor=u and request=p_request_id)then return private.financial_operate('mode_set',gid,p_request_id,p_payload);end if;
+  result:=private.financial_operate('mode_set',gid,p_request_id,p_payload);rid:=(result->>'id')::uuid;
+ elsif p_operation='finish_delivery' then
+  raise exception 'Email delivery disabled' using errcode='42501';
+ else raise exception 'Invalid operation' using errcode='22023';
+ end if;
+ insert into private.member_intake_events(group_id,actor,operation,target_id) values(gid,u,p_operation,coalesce(rid,mid));
+ return result;
+end $$;
+
+do $$declare f regprocedure;begin foreach f in array array[
+ 'private.financial_day(date,integer)'::regprocedure,
+ 'private.financial_cycle_plan(uuid,date)'::regprocedure,
+ 'private.financial_mode_at(uuid,uuid,uuid,timestamp with time zone)'::regprocedure,
+ 'private.financial_monthly_candidate(uuid,uuid,date)'::regprocedure,
+ 'private.financial_seal_cycle(uuid,date,uuid)'::regprocedure,
+ 'private.financial_monthly_guard()'::regprocedure,
+ 'private.finance_original_data(uuid,boolean,uuid,date,text,timestamp with time zone)'::regprocedure,
+ 'private.financial_operate(text,uuid,uuid,jsonb)'::regprocedure
+]loop execute format('alter function %s owner to app_executor',f);execute format('revoke all on function %s from public,anon,authenticated,service_role',f);end loop;end$$;
+-- Existing finance/member entrypoints, owners and grants are preserved. New helpers have no client grants.
+ then raise exception 'Explicit finite closure required' using errcode='23514';end if;
 end if;
 perform pg_advisory_xact_lock(hashtextextended('finance:'||u::text,0));
 h:=sha256(convert_to(jsonb_build_array(op,g,payload)::text,'UTF8'));

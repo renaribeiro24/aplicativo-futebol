@@ -190,7 +190,7 @@ export function FinancePanel({
                     ? money(p.casual_amount_cents)
                     : "desabilitado"}
                 </p>
-                {p.monthly_enabled === true && (
+                {p.monthly_enabled === true && !data.cyclePreview && (
                   <p>
                     Vencimento: dia {text(p, "due_day")} (último dia nos meses
                     mais curtos).

@@ -6,6 +6,14 @@ select pg_temp.ok(private.financial_day('2026-04-01',31)='2026-04-30','31 clamps
 select pg_temp.ok(private.financial_day('2027-02-01',31)='2027-02-28','31 clamps nonleap February');
 select pg_temp.ok(private.financial_day('2028-02-01',31)='2028-02-29','31 clamps leap February');
 select pg_temp.ok(private.financial_day('2026-12-01',31)='2026-12-31'and private.financial_day('2027-01-01',31)='2027-01-31','December January boundaries');
+
+select pg_temp.ok((select bool_and(private.financial_day(m,d)=expected)from(values
+ ('2026-02-01'::date,1,'2026-02-01'::date),('2026-02-01',10,'2026-02-10'),('2026-02-01',15,'2026-02-15'),
+ ('2026-02-01',28,'2026-02-28'),('2026-02-01',29,'2026-02-28'),('2026-02-01',30,'2026-02-28'),('2026-02-01',31,'2026-02-28'),
+ ('2028-02-01',28,'2028-02-28'),('2028-02-01',29,'2028-02-29'),('2028-02-01',30,'2028-02-29'),('2028-02-01',31,'2028-02-29'),
+ ('2026-04-01',30,'2026-04-30'),('2026-04-01',31,'2026-04-30'),('2026-12-01',31,'2026-12-31'),('2027-01-01',1,'2027-01-01')
+ )as cases(m,d,expected)),'calendar grid covers cutoffs 1 10 15 28 29 30 31 and leap/year transitions');
+
 select pg_temp.ok((select count(*)=0 from private.financial_cycle_settings)and(select count(*)=0 from private.financial_cycles)and(select count(*)=0 from private.financial_mode_events)and(select count(*)=0 from private.extra_revenues),'new migrations have no automatic financial data');
 select pg_temp.ok((select bool_and(relrowsecurity)from pg_class where oid in('private.financial_cycle_settings'::regclass,'private.financial_cycles'::regclass,'private.financial_mode_events'::regclass,'private.extra_revenues'::regclass)),'new financial tables have RLS');
 select pg_temp.ok(not has_table_privilege('authenticated','private.extra_revenues','SELECT,INSERT,UPDATE,DELETE'),'revenues have no direct client grants');
@@ -47,6 +55,12 @@ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000702'
 select public.create_group('Finance synthetic B','finance-d-b') as gb \gset
 select pg_temp.denied(format('select public.finance_command(''data'',%L)',:'ga'),'42501','other tenant cannot read finance');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000701',true);
+
+reset session authorization;
+select id as foreignplayer from public.players where user_id='00000000-0000-4000-8000-000000000702' \gset
+select id as foreignmember from public.group_members where group_id=:'gb'and player_id=:'foreignplayer' \gset
+set session authorization authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000701',true);
 select (clock_timestamp() at time zone 'America/Sao_Paulo')::date as today \gset
 
 -- New D5/D6 paths under actual authenticated SQL roles, not real JWT.
@@ -76,6 +90,9 @@ select pg_temp.denied(format('select public.finance_command(''revenue_create'',%
 select pg_temp.denied(format('select public.finance_command(''revenue_create'',%L,gen_random_uuid(),%L::jsonb)',:'gb',jsonb_build_object('description','Synthetic foreign','amount',100,'received',:'today','category','other')),'42501','foreign group blocked');
 select pg_temp.denied(format('select public.finance_command(''revenue_create'',%L,gen_random_uuid(),%L::jsonb)',:'ga',jsonb_build_object('description','Synthetic guest','amount',100,'received',:'today','category','other','player',:'legacyguest')),'42501','legacy guest cannot be referenced as permanent member');
 select pg_temp.denied(format('select public.finance_command(''revenue_create'',%L,gen_random_uuid(),%L::jsonb)',:'ga',jsonb_build_object('description','Synthetic invalid','amount',100,'received',:'today','category','other','paid',true)),'22023','revenue cannot request payment settlement');
+
+select pg_temp.denied(format('select public.finance_command(''mode_set'',%L,gen_random_uuid(),%L::jsonb)',:'ga',jsonb_build_object('id',:'foreignmember','type','monthly','from',:'today')),'42501','member identifier cannot cross tenants');
+select pg_temp.denied(format('select public.finance_command(''revenue_create'',%L,gen_random_uuid(),%L::jsonb)',:'ga',jsonb_build_object('description','Synthetic foreign reference','amount',100,'received',:'today','category','other','player',:'foreignplayer')),'42501','optional revenue player cannot cross tenants');
 select pg_temp.ok(jsonb_array_length(public.finance_command('data',:'ga')->'obligations')=0,'revenue and modality do not constitute debts');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000704',true);
 select pg_temp.ok(jsonb_array_length(public.finance_command('data',:'ga')->'modeHistory')=0,'player cannot see another member mode revisions');

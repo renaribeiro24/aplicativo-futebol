@@ -23,7 +23,10 @@ select pg_temp.denied(format('select public.finance_command(''close_price'',%L,g
 select pg_temp.denied(format('select public.finance_command(''close_price'',%L,gen_random_uuid(),%L::jsonb)',:'gb',jsonb_build_object('id',:'review_price'::jsonb->>'id','until','not-a-date')),'22007','D4: invalid date syntax rejected');
 select pg_temp.denied(format('select public.finance_command(''close_price'',%L,gen_random_uuid(),%L::jsonb)',:'gb',jsonb_build_object('id',:'review_price'::jsonb->>'id','until','2027-02-30')),'22008','D4: invalid calendar date rejected');
 `;
-  review = review.replace("-- NULL_CLOSURE_ASSERTION", () => check + malformed);
+  const relative = `
+select pg_temp.denied(format('select public.finance_command(''close_price'',%L,gen_random_uuid(),%L::jsonb)',:'gb',jsonb_build_object('id',:'review_price'::jsonb->>'id','until','tomorrow')),'23514','D4: relative date keywords are not explicit calendar dates');
+`;
+  review = review.replace("-- NULL_CLOSURE_ASSERTION", () => check + malformed + relative);
   return base.replace(marker, () => review + "\n" + marker);
 }
 export function runFinanceReview({ root, sql }) {
