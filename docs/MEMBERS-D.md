@@ -2,7 +2,6 @@
 
 > Estado atual em 04/12/2026: as três decisões antes pendentes foram ratificadas e implementadas em D8–D10. As seções anteriores são histórico preservado; o complemento ao final substitui seus bloqueios provisórios. Validação e liberação permanecem limitadas ao escopo isolado.
 
-
 Estado atual da consolidação D4–D7: **em revisão, não concluída**. As regras do registro original abaixo são históricas quando substituídas pela ratificação de 01/12/2026 e pelos esclarecimentos posteriores. Não há autorização de aplicação remota ou início de E.
 
 ## Escopo e estado
@@ -383,3 +382,11 @@ Plano: manutenção dedicada antes de usar essas ferramentas com entrada não co
 As três decisões financeiras estão ratificadas; não existe mais pendência funcional de aprovação daqueles bloqueios provisórios. A conclusão técnica desta entrega depende do CI final no SHA publicado e permanece limitada ao desenvolvimento isolado. O PR #5 continua Draft para revisão do responsável.
 
 Continuam pendentes a validação hospedada com JWT real/Data API/SSR e os Advisors, a coordenação dos leitores legados e o tratamento/decisão dos riscos de ferramentas. Nenhuma autorização de aplicação remota, produção, merge ou Incremento E decorre deste parecer.
+
+### Resultados complementares conferidos
+
+A rodada 47403451955, SHA d57161a419b6c9b1065dfcc6b06ed3da78e4608e, aprovou 25 verificações SQL adicionais com L e 82 sem L (56 de D5/D6, 25 adicionais e uma comparação de preservação). Os papéis foram exercitados em sessões SQL anon/authenticated após a migration complementar. Também passaram 47 checkpoints novos de calendário/concorrência/rollback, as 29 regressões anteriores, 639 unitários, lint, typecheck, build e as quatro suítes visuais. A única falha global foi a formatação documental, corrigida na consolidação.
+
+A demonstração visual alinha a competência anterior ainda aberta ao próximo corte de dezembro, distingue a mensalidade histórica já constituída e mostra a configuração futura de janeiro. Todos os dados são sintéticos, sem gravação. As 20 cenas financeiras devem ser novamente aprovadas no CI do commit final informado no PR #5; não substituem persistência hospedada.
+
+Parecer limitado: implementação complementar apta para revisão final após o CI verde do SHA entregue. JWT real, Data API hospedada, SSR autenticado hospedado, Advisors, migração coordenada de leitores legados e riscos de ferramentas continuam pendentes para as etapas autorizadas correspondentes. Não há autorização de implantação, merge ou Incremento E.

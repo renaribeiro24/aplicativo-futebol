@@ -81,7 +81,7 @@ try {
           .waitFor();
         if (name !== "empty" && name !== "preparation")
           await page
-            .getByText("Data de corte desta competência: 2026-12-10", {
+            .getByText("Data de corte desta competência: 2026-10-31", {
               exact: true,
             })
             .waitFor();
