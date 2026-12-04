@@ -26,6 +26,9 @@ do $$declare g uuid;r record;n int:=0;actual record;begin select id into g from 
  perform pg_temp.ok(actual.cut_on=r.cut and actual.due_on=r.due and actual.due_on>actual.cut_on,'resolved calendar example '||n);
  end loop;
 end$$;
+
+insert into private.financial_cycle_settings(group_id,effective_competence,revision,cut_day,due_day,timezone,actor)values(:'g','2029-11-01',1,4,15,'America/New_York','00000000-0000-4000-8000-000000001401');
+select pg_temp.ok((select closes_at=('2029-11-05 00:00:00'::timestamp at time zone 'America/New_York')from private.financial_cycle_plan(:'g','2029-11-01')),'cutoff closes in saved timezone across DST calendar');
 select pg_temp.ok(not has_function_privilege('authenticated','private.financial_cycle_window(uuid,date)','EXECUTE')and not has_function_privilege('anon','private.financial_monthly_windows(uuid,timestamptz)','EXECUTE'),'new window helpers remain private');
 select pg_temp.ok((select bool_and(pg_get_userbyid(proowner)='app_executor'and not prosecdef and proconfig=array['search_path=""'])from pg_proc where oid in('private.financial_cycle_window(uuid,date)'::regprocedure,'private.financial_assert_monthly_window(uuid,date)'::regprocedure,'private.financial_monthly_windows(uuid,timestamptz)'::regprocedure)),'window helpers preserve invoker ownership and empty search path');
 select pg_temp.ok(not has_schema_privilege('app_executor','auth','USAGE')and not has_table_privilege('app_executor','auth.users','SELECT'),'no additional Auth privileges');

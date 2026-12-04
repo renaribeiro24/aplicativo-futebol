@@ -46,17 +46,15 @@ export function FinancialCycles({
           </div>
           <div>
             <dt>Vencimento</dt>
-            <dd>
-              {text(plan, "due_on") || "Aguardando configuração"}
-            </dd>
+            <dd>{text(plan, "due_on") || "Aguardando configuração"}</dd>
           </div>
         </dl>
         {next && (
           <p>
             Próximo ciclo: corte {text(next, "cut_on")} · vencimento{" "}
             {text(next, "due_on") || "a definir"}. Dias inexistentes no mês usam
-            o último dia. Quando o vencimento antecede ou coincide com o corte efetivo, utiliza-se o
-            próximo mês.
+            o último dia. Quando o vencimento antecede ou coincide com o corte
+            efetivo, utiliza-se o próximo mês.
           </p>
         )}
         {manager && (
@@ -212,34 +210,147 @@ export function FinancialCycles({
   );
 }
 
-function MonthlyConstitution({data,slug,demo}:{data:FinanceRow;slug:string;demo:boolean}){
- const windows=items(data.monthlyWindows);
- const [selected,setSelected]=useState("");
- const window=windows.find(w=>text(w,"competence")===selected)??windows[0];
- if(data.cycleCompletionReady!==true)return <p>Constituição em preparação neste ambiente. Nenhuma alteração foi salva.</p>;
- return <section aria-label="Constituição por janela financeira" className="space-y-4">
- <h3 className="font-semibold">Consolidar mensalidades</h3>
- <p>A constituição é manual: do fechamento inclusivo do corte até o fechamento do próximo corte, sem incluir esse instante final. Sem backfill irrestrito, pró-rata ou baixa de pagamentos.</p>
- {windows.length===0?<p>Nenhuma competência com janela aberta para nova constituição.</p>:<>
- <label className="block text-sm">Competência disponível
- <select aria-label="Competência disponível" className={fieldClass} value={window?text(window,"competence"):""} onChange={e=>setSelected(e.target.value)}>
- {windows.map(w=><option key={text(w,"competence")} value={text(w,"competence")}>{text(w,"competence").slice(0,7)}</option>)}
- </select></label>
- {window&&<div className="space-y-3" key={text(window,"competence")}>
- <p>Competência original: {text(window,"competence").slice(0,7)} · corte {text(window,"cut")} · vencimento {text(window,"due")} · fuso {text(window,"timezone")}</p>
- <p>Início inclusivo: {text(window,"opensAt")}. Fim exclusivo: {text(window,"endsAt")}. Disponível durante todo o próximo corte de {text(window,"lastCutDay")}.</p>
- {window.pastDue===true&&<p role="note" className="rounded-lg border p-3">O vencimento original já passou. Ao confirmar, ele será preservado, sem multas, juros ou classificação automática de inadimplência.</p>}
- {window.priceReady!==true?<p>Configure uma política de mensalidade aplicável. Não será constituída dívida sem preço.</p>:<>
- {window.sealed!==true&&<Form slug={slug} op="cycle_close" label="Consolidar competência selecionada" demo={demo}>{hidden("competence",text(window,"competence"))}</Form>}
- <ul>{items(window.eligible).map(m=><li className="space-y-2 border-b py-3" key={text(m,"player")}>
- <p>{text(m,"name")}{m.inactiveAfterCut===true&&" · inativado após o corte; elegibilidade histórica preservada"}</p>
- <p className="text-sm">Período de participação: {text(m,"periodStart")}{text(m,"periodEnd")?" até "+text(m,"periodEnd"):" até o presente"}.</p>
- {text(m,"obligation")?<p>Mensalidade já constituída · {text(m,"state")==="exempt"?"Isenta":"Pendente"}. Sem nova cobrança.</p>:<Form slug={slug} op="issue_monthly" label={window.pastDue===true?"Constituir com vencimento original":"Constituir mensalidade"} demo={demo}>
- {hidden("player",text(m,"player"))}{hidden("competence",text(window,"competence"))}
- </Form>}</li>)}</ul>
- {items(window.eligible).length===0&&<p>Nenhum integrante elegível no fechamento desse corte.</p>}
- </>}
- </div>}
- </>}
- </section>;
+function MonthlyConstitution({
+  data,
+  slug,
+  demo,
+}: {
+  data: FinanceRow;
+  slug: string;
+  demo: boolean;
+}) {
+  const windows = items(data.monthlyWindows);
+  const [selected, setSelected] = useState("");
+  const window =
+    windows.find((w) => text(w, "competence") === selected) ?? windows[0];
+  if (data.cycleCompletionReady !== true)
+    return (
+      <p>
+        Constituição em preparação neste ambiente. Nenhuma alteração foi salva.
+      </p>
+    );
+  return (
+    <section
+      aria-label="Constituição por janela financeira"
+      className="space-y-4"
+    >
+      <h3 className="font-semibold">Consolidar mensalidades</h3>
+      <p>
+        A constituição é manual: do fechamento inclusivo do corte até o
+        fechamento do próximo corte, sem incluir esse instante final. Sem
+        backfill irrestrito, pró-rata ou baixa de pagamentos.
+      </p>
+      {windows.length === 0 ? (
+        <p>Nenhuma competência com janela aberta para nova constituição.</p>
+      ) : (
+        <>
+          <label className="block text-sm">
+            Competência disponível
+            <select
+              aria-label="Competência disponível"
+              className={fieldClass}
+              value={window ? text(window, "competence") : ""}
+              onChange={(e) => setSelected(e.target.value)}
+            >
+              {windows.map((w) => (
+                <option
+                  key={text(w, "competence")}
+                  value={text(w, "competence")}
+                >
+                  {text(w, "competence").slice(0, 7)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {window && (
+            <div className="space-y-3" key={text(window, "competence")}>
+              <p>
+                Competência original: {text(window, "competence").slice(0, 7)} ·
+                corte {text(window, "cut")} · vencimento {text(window, "due")} ·
+                fuso {text(window, "timezone")}
+              </p>
+              <p>
+                Início inclusivo: {text(window, "opensAt")}. Fim exclusivo:{" "}
+                {text(window, "endsAt")}. Disponível durante todo o próximo
+                corte de {text(window, "lastCutDay")}.
+              </p>
+              {window.pastDue === true && (
+                <p role="note" className="rounded-lg border p-3">
+                  O vencimento original já passou. Ao confirmar, ele será
+                  preservado, sem multas, juros ou classificação automática de
+                  inadimplência.
+                </p>
+              )}
+              {window.priceReady !== true ? (
+                <p>
+                  Configure uma política de mensalidade aplicável. Não será
+                  constituída dívida sem preço.
+                </p>
+              ) : (
+                <>
+                  {window.sealed !== true && (
+                    <Form
+                      slug={slug}
+                      op="cycle_close"
+                      label="Consolidar competência selecionada"
+                      demo={demo}
+                    >
+                      {hidden("competence", text(window, "competence"))}
+                    </Form>
+                  )}
+                  <ul>
+                    {items(window.eligible).map((m) => (
+                      <li
+                        className="space-y-2 border-b py-3"
+                        key={text(m, "player")}
+                      >
+                        <p>
+                          {text(m, "name")}
+                          {m.inactiveAfterCut === true &&
+                            " · inativado após o corte; elegibilidade histórica preservada"}
+                        </p>
+                        <p className="text-sm">
+                          Período de participação: {text(m, "periodStart")}
+                          {text(m, "periodEnd")
+                            ? " até " + text(m, "periodEnd")
+                            : " até o presente"}
+                          .
+                        </p>
+                        {text(m, "obligation") ? (
+                          <p>
+                            Mensalidade já constituída ·{" "}
+                            {text(m, "state") === "exempt"
+                              ? "Isenta"
+                              : "Pendente"}
+                            . Sem nova cobrança.
+                          </p>
+                        ) : (
+                          <Form
+                            slug={slug}
+                            op="issue_monthly"
+                            label={
+                              window.pastDue === true
+                                ? "Constituir com vencimento original"
+                                : "Constituir mensalidade"
+                            }
+                            demo={demo}
+                          >
+                            {hidden("player", text(m, "player"))}
+                            {hidden("competence", text(window, "competence"))}
+                          </Form>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  {items(window.eligible).length === 0 && (
+                    <p>Nenhum integrante elegível no fechamento desse corte.</p>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
 }

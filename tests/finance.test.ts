@@ -317,17 +317,56 @@ describe("price authorization before RPC", () => {
   });
 });
 
-describe("D8-D10 competence input",()=>{
- it.each(["issue_monthly","cycle_close","cycle_set"])("rejects non-month boundary for %s",async(op)=>{
- const r=await financeAction("synthetic",{},form({op,player:id,competence:"2026-12-10",cut_day:"10",due_day:"10"}));
- expect(r).toHaveProperty("error");expect(m.rpc).not.toHaveBeenCalled();
- });
- it("forwards original earlier competence without using the browser month",async()=>{
- const r=await financeAction("synthetic",{},form({op:"issue_monthly",player:id,competence:"2026-11-01"}));
- expect(r.message).toBeTruthy();expect(m.rpc).toHaveBeenCalledWith("finance_command",expect.objectContaining({p_payload:{player:id,competence:"2026-11-01"}}));
- });
- it("allows equal cutoff and due days, with final calendar resolution in the database",async()=>{
- const r=await financeAction("synthetic",{},form({op:"cycle_set",competence:"2027-01-01",cut_day:"31",due_day:"31"}));
- expect(r.message).toBeTruthy();expect(m.rpc).toHaveBeenCalledWith("finance_command",expect.objectContaining({p_payload:{competence:"2027-01-01",cut_day:31,due_day:31}}));
- });
+describe("D8-D10 competence input", () => {
+  it.each(["issue_monthly", "cycle_close", "cycle_set"])(
+    "rejects non-month boundary for %s",
+    async (op) => {
+      const r = await financeAction(
+        "synthetic",
+        {},
+        form({
+          op,
+          player: id,
+          competence: "2026-12-10",
+          cut_day: "10",
+          due_day: "10",
+        }),
+      );
+      expect(r).toHaveProperty("error");
+      expect(m.rpc).not.toHaveBeenCalled();
+    },
+  );
+  it("forwards original earlier competence without using the browser month", async () => {
+    const r = await financeAction(
+      "synthetic",
+      {},
+      form({ op: "issue_monthly", player: id, competence: "2026-11-01" }),
+    );
+    expect(r.message).toBeTruthy();
+    expect(m.rpc).toHaveBeenCalledWith(
+      "finance_command",
+      expect.objectContaining({
+        p_payload: { player: id, competence: "2026-11-01" },
+      }),
+    );
+  });
+  it("allows equal cutoff and due days, with final calendar resolution in the database", async () => {
+    const r = await financeAction(
+      "synthetic",
+      {},
+      form({
+        op: "cycle_set",
+        competence: "2027-01-01",
+        cut_day: "31",
+        due_day: "31",
+      }),
+    );
+    expect(r.message).toBeTruthy();
+    expect(m.rpc).toHaveBeenCalledWith(
+      "finance_command",
+      expect.objectContaining({
+        p_payload: { competence: "2027-01-01", cut_day: 31, due_day: 31 },
+      }),
+    );
+  });
 });

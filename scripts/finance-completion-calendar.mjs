@@ -192,13 +192,13 @@ export async function runFinancialCompletionCalendar({
       return { name, local };
     };
 
-    const seed="do $$declare g uuid;p uuid;mem uuid;pp uuid;n int;ending timestamptz;begin"+
+    const seed="do $$declare g uuid;p uuid;mem uuid;pp uuid;n int;ending timestamptz;begin "+
     "select id into g from public.groups where slug='finance-race-d';if g is null then raise exception 'Synthetic source missing';end if;"+
     "perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000801',true);"+
     "update public.group_members set role='admin'where group_id=g and player_id=(select id from public.players where user_id='00000000-0000-4000-8000-000000000803');"+
     "insert into private.financial_cycle_settings(group_id,effective_competence,revision,cut_day,due_day,timezone,actor)values(g,'2026-12-01',1,10,10,'America/Sao_Paulo','00000000-0000-4000-8000-000000000801'),(g,'2027-01-01',1,15,20,'America/Sao_Paulo','00000000-0000-4000-8000-000000000801');"+
     "insert into public.group_pricing_policies(group_id,monthly_enabled,monthly_amount_cents,casual_enabled,casual_amount_cents,due_day,effective_from)values(g,true,8000,true,2500,10,'2026-12-01');"+
-    "for n in 1301..1310 loop "+
+    "for n in 1301..1314 loop "+
     "insert into auth.users(id,email,email_confirmed_at)values(('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'completion-'||n||'@example.invalid','2026-12-01');"+
     "insert into public.profiles(id,display_name)values(('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'Completion synthetic '||n);"+
     "insert into public.players(user_id,name,created_by)values(('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'Completion synthetic '||n,'00000000-0000-4000-8000-000000000801')returning id into p;"+
@@ -222,7 +222,7 @@ export async function runFinancialCompletionCalendar({
       const lock=holdGroupLock(g,phase.name);await lock.ready;
       const jobs=commands.map(c=>sqlAsync(c,phase.name));
       let queued=false;for(let i=0;i<60;i++){
-       if(last(local("select count(*)>="+commands.length+" from pg_stat_activity where wait_event_type='Lock'and query like'%public.finance_command%';"))==="t"){queued=true;break;}await sleep(25);
+       if(last(local("select count(*)>="+commands.length+" from pg_stat_activity where wait_event_type='Lock'and query like'%public.%';"))==="t"){queued=true;break;}await sleep(25);
       }
       if(stamp)advance(stamp);
       lock.finish();const results=await Promise.all(jobs);const release=await lock.done;
@@ -257,6 +257,21 @@ export async function runFinancialCompletionCalendar({
     assert(last(local("select count(*)=1 from private.obligation_waivers where obligation_id="+q(exDebt.id)+";"))==="t","cutoff exemption retained for historical inactive period");
     const races=await contention([session(801)+rpc("issue_monthly",g,{player:player(1308),competence:"2026-12-01"})+"commit;",session(803)+rpc("issue_monthly",g,{player:player(1308),competence:"2026-12-01"})+"commit;"]);
     assert(races.every(r=>r.code===0)&&last(local("select count(*)=1 from private.financial_obligations where group_id="+q(g)+"and player_id="+q(player(1308))+";"))==="t","two managers constitute exactly one historical monthly debt");
+
+    const inactiveRace=await contention([
+      session(801)+rpc("issue_monthly",g,{player:player(1311),competence:"2026-12-01"})+"commit;",
+      session(803)+"select public.set_member_status("+q(g)+","+q(member(1311))+",'suspended');commit;"
+    ]);
+    assert(inactiveRace.every(r=>r.code===0)&&last(local("select count(*)=1 from private.financial_obligations where group_id="+q(g)+"and player_id="+q(player(1311))+";"))==="t","inactivation and historical constitution serialize without deleting debt or granting access");
+    const modeRace=await contention([
+      session(801)+rpc("issue_monthly",g,{player:player(1312),competence:"2026-12-01"})+"commit;",
+      session(803)+rpc("mode_set",g,{id:member(1312),type:"casual",from:"2026-12-20"})+"commit;"
+    ]);
+    assert(modeRace.every(r=>r.code===0)&&last(local("select count(*)=1 from private.financial_obligations where group_id="+q(g)+"and player_id="+q(player(1312))+";"))==="t","concurrent current modality cannot rewrite historical monthly eligibility");
+    denied("begin;set session authorization anon;"+rpc("data",g)+"commit;","anonymous financial API denied");
+    denied(session(802)+rpc("data",g)+"commit;","another tenant cannot access historical window or cohort","Financial access denied");
+    denied(session(1301)+rpc("cycle_close",g,{competence:"2026-12-01"})+"commit;","player cannot consolidate historical window","Financial access denied");
+    denied(session(803)+rpc("price",g,{from:"2027-01-01",monthly_enabled:true,monthly_amount_cents:1,casual_enabled:false})+"commit;","admin cannot alter prices through new monthly path");
     const rollback=randomUUID(),original=hash();
     const bad=local(session(801)+rpc("issue_monthly",g,{player:player(1309),competence:"2026-12-01"},rollback)+"select 1/0;commit;",true);
     assert(bad.status!==0&&hash()===original&&last(local("select count(*)=0 from private.finance_receipts where request="+q(rollback)+";"))==="t","failed monthly transaction rolls back obligation receipt and audit");
@@ -271,6 +286,29 @@ export async function runFinancialCompletionCalendar({
     }
     const replayReq=randomUUID();
     const replay=call("issue_monthly",{player:player(1301),competence:"2026-12-01"},801,replayReq);
+
+    local(session(801)+"select public.create_group('Synthetic last day cycle','completion-last-day-cycle');commit;");
+    const lastGroup=last(local("select id from public.groups where slug='completion-last-day-cycle';"));
+    const ownerPlayer=last(local("select id from public.players where user_id="+q(uid(801))+";"));
+    const lastMember=last(local("select id from public.group_members where group_id="+q(lastGroup)+"and player_id="+q(ownerPlayer)+";"));
+    const lastCall=(op,p,req=randomUUID())=>JSON.parse(last(local(session(801)+rpc(op,lastGroup,p,req)+"commit;")));
+    lastCall("cycle_set",{competence:"2026-12-01",cut_day:31,due_day:31});
+    lastCall("price",{from:"2026-12-20",monthly_enabled:true,monthly_amount_cents:8100,casual_enabled:false});
+    lastCall("mode_set",{id:lastMember,type:"monthly",from:"2026-12-20"});
+
+    const lastToken=randomUUID().replaceAll("-","").repeat(2);
+    local(session(801)+"select public.member_command('create_invitation',"+q(lastGroup)+",gen_random_uuid(),"+q(JSON.stringify({email:"completion-1304@example.invalid",token_hash:lastToken,delivery:"manual"}))+"::jsonb);commit;");
+    local(session(1304)+"select public.member_command('accept',null,gen_random_uuid(),"+q(JSON.stringify({kind:"individual",token_hash:lastToken}))+"::jsonb);commit;");
+    const lastHistoricalMember=last(local("select id from public.group_members where group_id="+q(lastGroup)+"and player_id="+q(player(1304))+";"));
+    lastCall("mode_set",{id:lastHistoricalMember,type:"monthly",from:"2026-12-20"});
+    snapshot=dump(phase.name);
+    phase=await start("2027-01-01 03:00:00.000000");local=phase.local;
+
+    local(session(801)+"select public.set_member_status("+q(lastGroup)+","+q(lastHistoricalMember)+",'suspended');commit;");
+    const lateSealed=lastCall("issue_monthly",{player:player(1304),competence:"2026-12-01"});
+    assert(last(local("select count(*)=1 from private.financial_obligations where id="+q(lateSealed.id)+";"))==="t","first consolidation after inactivation reconstructs cutoff eligibility from original period");
+    const decLast=lastCall("issue_monthly",{player:ownerPlayer,competence:"2026-12-01"});
+    assert(last(local("select competence='2026-12-01'and due_on='2027-01-31'and amount_cents=8100 from private.financial_obligations where id="+q(decLast.id)+";"))==="t","December 31 closes January 1 and issues December with next-month due");
     snapshot=dump(phase.name);
     phase=await start("2027-01-15 20:59:59.000000");local=phase.local;
     const finalDay=call("issue_monthly",{player:player(1309),competence:"2026-12-01"});
@@ -290,6 +328,12 @@ export async function runFinancialCompletionCalendar({
     for(const n of [1302,1303,1304,1305,1310,1306])denied(session(801)+rpc("issue_monthly",g,{player:player(n),competence:"2027-01-01"})+"commit;","no later monthly for inactive or returned casual period "+n,"Not eligible");
     assert(last(local("select count(*)=1 from private.financial_obligations where group_id="+q(g)+"and player_id="+q(player(1306))+"and competence='2026-12-01';"))==="t","historical return cannot duplicate original competence");
     // A separate restored, synthetic calendar proves last-day cycles without a remote DB.
+    snapshot=dump(phase.name);
+
+    phase=await start("2027-02-01 03:00:00.000000");local=phase.local;
+    const janLast=lastCall("issue_monthly",{player:ownerPlayer,competence:"2027-01-01"});
+    assert(last(local("select competence='2027-01-01'and due_on='2027-02-28'from private.financial_obligations where id="+q(janLast.id)+";"))==="t","January 31 cutoff issues in February with clamped February 28 due");
+    assert(last(local("select due_on='2027-01-31'from private.financial_obligations where id="+q(decLast.id)+";"))==="t","later cycle never changes December saved due");
     snapshot=dump(phase.name);
     const lastDaySeed="do $$declare g uuid;begin select id into g from public.groups where slug='finance-race-d';insert into private.financial_cycle_settings(group_id,effective_competence,revision,cut_day,due_day,timezone,actor)values(g,'2027-02-01',1,31,31,'America/Sao_Paulo','00000000-0000-4000-8000-000000000801');end$$;";
     phase=await start("2027-03-01 03:00:00.000000",lastDaySeed);local=phase.local;

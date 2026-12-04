@@ -118,7 +118,12 @@ export async function financeAction(
   }
   if (op === "cycle_close" && !payload.competence)
     return { error: "Informe a competência." };
-  if (["issue_monthly","cycle_close","cycle_set"].includes(op) && typeof payload.competence==="string" && !payload.competence.endsWith("-01")) return {error:"A competência deve começar no primeiro dia do mês."};
+  if (
+    ["issue_monthly", "cycle_close", "cycle_set"].includes(op) &&
+    typeof payload.competence === "string" &&
+    !payload.competence.endsWith("-01")
+  )
+    return { error: "A competência deve começar no primeiro dia do mês." };
   if (op === "mode_set") {
     const type = String(form.get("type") ?? "");
     if (!payload.id || !payload.from || !["monthly", "casual"].includes(type))

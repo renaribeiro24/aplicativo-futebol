@@ -1,7 +1,8 @@
 -- D8-D10: ratified 04/12/2026. DDL only: no backfill, balances, charges or history rewrites.
 do $$begin
  if to_regclass('private.extra_revenues')is null or to_regprocedure('private.financial_operate(text,uuid,uuid,jsonb)')is null then raise exception 'D4-D6 base required';end if;
- if exists(select 1 from pg_roles where rolname='app_executor'and(rolcanlogin or rolbypassrls))then raise exception 'Unexpected executor privileges';end if;
+ if exists(select 1 from pg_roles where rolname='app_executor'and(rolcanlogin or rolbypassrls or rolsuper))then raise exception 'Unexpected executor privileges';end if;
+ if exists(select 1 from pg_proc where oid='private.financial_operate(text,uuid,uuid,jsonb)'::regprocedure and(pg_get_userbyid(proowner)<>'app_executor'or not prosecdef or proconfig is distinct from array['search_path=""']))then raise exception 'Unexpected financial function context';end if;
 end$$;
 create or replace function private.financial_cycle_plan(g uuid,month_date date)
 returns table(configuration_id uuid,cut_on date,closes_at timestamptz,due_on date,timezone text,policy_id uuid,amount_cents integer)
