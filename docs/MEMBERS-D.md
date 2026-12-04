@@ -1,5 +1,8 @@
 # Integrantes — Incremento D: gestão financeira e isenções
 
+> Estado atual em 04/12/2026: as três decisões antes pendentes foram ratificadas e implementadas em D8–D10. As seções anteriores são histórico preservado; o complemento ao final substitui seus bloqueios provisórios. Validação e liberação permanecem limitadas ao escopo isolado.
+
+
 Estado atual da consolidação D4–D7: **em revisão, não concluída**. As regras do registro original abaixo são históricas quando substituídas pela ratificação de 01/12/2026 e pelos esclarecimentos posteriores. Não há autorização de aplicação remota ou início de E.
 
 ## Escopo e estado
@@ -349,10 +352,34 @@ A mensalidade referencia a coorte do corte e seu período original mesmo quando 
 
 A interface apresenta competências com janela aberta, corte, vencimento, limites, participantes e período histórico, obrigação já constituída e indicação de inativação posterior. Vencimento passado é informado antes da confirmação e preservado, sem juros, multas, quitação ou classificação automática de inadimplência. Receita avulsa continua independente de todas as obrigações.
 
-### Validação em andamento
+### Método de validação e rastreabilidade
 
-Testes novos cobrem os exemplos aprovados, ACLs privadas, fingerprints, rollback de DDL, relógio do processo e limites exatos. A suíte anterior roda antes da migration complementar para preservar suas evidências; novas regressões verificam as regras substituídas após D8. Resultados definitivos serão os do SHA final, sem atribuir PASS antecipado.
+A rodada 47402140814 (SHA b450777b997044eba5da6e858e3a3db55e157abc) aprovou o banco isolado, 639 unitários, lint, typecheck, build e as quatro suítes visuais. Sua única falha foi a formatação do novo executor; a consolidação aplica o resultado canônico do Prettier. A rodada final deve corresponder ao SHA indicado no PR #5.
+
+Foram aprovados nessa rodada 47 checkpoints novos de calendário/concorrência, além dos 29 anteriores. As duas travessias de limite foram reproduzidas com requisições realmente bloqueadas no grupo, avanço de um segundo no relógio exclusivamente do processo PostgreSQL e liberação do lock: abertura exata permitiu a operação; fim exclusivo rejeitou comandos sem persistir efeitos. Isso substitui a limitação anterior para esse cenário controlado, sem equivaler a um teste hospedado ou à passagem natural do relógio de uma máquina produtiva.
+
+As suítes anteriores de A/B/C/D e D4/D5/D6 são preservadas, com os contratos substituídos exercitados antes da migration complementar. Depois de D8, o teste SQL adicional verifica calendário/ACLs e recebeu regressões com sessões anon/authenticated de owner/admin/player/guest/terceiro/inativo, nas bases com e sem L. Claims SQL isoladas não são JWTs emitidos pelo Auth. As contagens definitivas e links de execução estão no PR #5 e no relatório de entrega do mesmo SHA.
+
+Fingerprints comparam grupos, integrantes, períodos, termos, revisões, ciclos, obrigações, isenções aplicadas, receitas, recibos e auditoria antes/depois da aplicação e de um rollback de DDL forçado. A combinação sem L também preserva obrigações e receitas sintéticas previamente constituídas. Nenhuma migration cria mensalidades, receitas ou históricos automaticamente.
+
+Interface financeira: quatro combinações (desktop/celular, claro/escuro), cinco cenas em cada uma, inclusive competência anterior selecionada, integrante inativado após o corte, aviso de vencimento original passado, campos administrativos ausentes para jogador e persistência desabilitada nas demonstrações. Evidências ficam no artefato isolated-finance-d-ui. A formatação dos arquivos revisados deve passar; a checagem global mantém duas pendências preexistentes em docs/STAGE0032.md e docs/STAGE0032-UI-CHECKLIST.md, toleradas pelo workflow e não apresentadas como corrigidas.
 
 O executor Cloud continua sem shell disponível; a edição usa a integração GitHub com atualização de ref condicionada ao HEAD esperado. Validação em PostgreSQL descartável/Actions, sem conexões ao projeto hospedado. Nenhum worktree local inacessível foi descartado. JWT real, Data API hospedada, SSR autenticado hospedado e Advisors oficiais não são comprovados por claims SQL isoladas.
 
 A migração de leitores legados de member_billing_terms para a projeção canônica continua necessária antes de implantação coordenada. Nenhum aceite dos riscos de dependências está implícito. PR #5 deve permanecer Draft; sem aplicação remota, merge, produção ou Incremento E.
+
+### Auditoria e manutenção controlada — 04/12/2026
+
+A nova auditoria mantém 15 alertas de desenvolvimento (1 crítico, 1 alto, 13 moderados) e zero no conjunto npm audit --omit=dev desta branch. Não é uma avaliação do código publicado no domínio e não existe aceite automático do risco.
+
+- cross-spawn 7.0.6: crítico, dois advisories de injeção em batch/argumentos no Windows (GHSA-ghv9-86vm-4v8m e GHSA-m6qr-m48x-3xhh). Caminhos: ESLint; shadcn → execa; shadcn/@shadcn-registry → dotenvx → execa; shadcn → SDK MCP. Os ranges ^7.0.3/^7.0.5/^7.0.6 comportam a candidata corrigida 7.1.0 sem override. A atualização ainda exige validação real.
+- body-parser 2.3.0: alto, DoS por bytes após corpo comprimido (GHSA-27r3-jxmh-p828). Caminho shadcn → @modelcontextprotocol/sdk → express 5.3.0 → body-parser. O range ^2.3.0 comporta a candidata 2.4.0, sujeita a validação.
+- Os 13 moderados permanecem inventariados nas cadeias de ferramentas anteriormente documentadas. Nenhuma dependência ou lockfile foi alterado nesta conclusão.
+
+Plano: manutenção dedicada antes de usar essas ferramentas com entrada não confiável ou de qualquer liberação produtiva; consultar versões/engines no registry, preparar alteração pontual de lockfile sem force/overrides, executar npm ci, auditorias, regressões completas e testes específicos Windows para spawn/argumentos e HTTP comprimido para Express/SDK. Se uma correção exigir atualização de ferramenta principal, apresentar impacto separadamente. Manter CI Linux descartável, checkout sem credenciais persistidas, permissões de conteúdo apenas leitura, ferramentas não expostas publicamente e nenhum secret produtivo nos testes. A mitigação Linux reduz o vetor Windows, sem eliminar o risco nem dispensar revisão.
+
+### Parecer para revisão final
+
+As três decisões financeiras estão ratificadas; não existe mais pendência funcional de aprovação daqueles bloqueios provisórios. A conclusão técnica desta entrega depende do CI final no SHA publicado e permanece limitada ao desenvolvimento isolado. O PR #5 continua Draft para revisão do responsável.
+
+Continuam pendentes a validação hospedada com JWT real/Data API/SSR e os Advisors, a coordenação dos leitores legados e o tratamento/decisão dos riscos de ferramentas. Nenhuma autorização de aplicação remota, produção, merge ou Incremento E decorre deste parecer.
