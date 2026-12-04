@@ -22,6 +22,13 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
+      - name: Inspect local CLI and generate completion migration filename
+        run: |
+          npx supabase --version
+          npx supabase migration --help
+          npx supabase migration new member_financial_cycle_completion
+          ls supabase/migrations/*_member_financial_cycle_completion.sql
+          sed -n '1,100p' node_modules/next/dist/docs/01-app/02-guides/forms.mdx || true
       - name: Database-first isolated review
         run: npm run db:test
       - name: Dependency inventory
