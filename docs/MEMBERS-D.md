@@ -330,3 +330,29 @@ A rodada 46737671641, no SHA `95b45262789880721d0d5867f7b4f7860cc92517`, aprovou
 A interface apresenta a data de corte salva em cada mensalidade, sem inferi-la da configuração atual ou alterar obrigações anteriores. A demonstração visual testa esse dado para gestor e jogador, com registros claramente sintéticos e persistência desabilitada. A matriz financeira cobre cinco cenas por combinação de desktop/celular e claro/escuro, incluindo Proprietário, Administrador, Jogador, vazio e preparação do esquema.
 
 A entrega permanece exclusivamente em `feat/members-financial`, com PR #5 em Draft para `feat/members-guests-history`. As três migrations novas não foram aplicadas remotamente. Os resultados SQL usam sessões autenticadas por claims isoladas e não comprovam JWT real, Data API ou SSR hospedado. As decisões pendentes e os riscos de dependências descritos acima impedem declarar o Incremento D encerrado automaticamente. Não iniciar E.
+
+## D8–D10 — Ratificação e conclusão complementar de 04/12/2026
+
+As três decisões pendentes de 01/12 foram expressamente aprovadas pelo responsável em 04/12. Os bloqueios descritos nas seções históricas anteriores são substituídos nesta revisão:
+
+- O vencimento é a primeira ocorrência resolvida do dia configurado estritamente posterior ao corte efetivo. Igualdade, inclusive por ajuste de mês curto, desloca para o mês seguinte.
+- A elegibilidade pertence ao fechamento inclusivo do corte e ao período original. Inativação posterior ou retorno não eliminam essa obrigação histórica, não reativam o integrante e não restauram privilégios/isenções no novo período.
+- Constituição manual em intervalo [fechamento do corte, fechamento do próximo corte), com configuração própria da competência seguinte. Não é backfill irrestrito; Avulsos/convidados continuam limitados às partidas elegíveis do dia corrente.
+
+Migration incremental: `20261204184023_member_financial_cycle_completion.sql`, nome gerado pela CLI instalada 2.121.0 no CI 47399990908. Nenhuma migration anterior foi editada. Apenas funções privadas são acrescentadas/substituídas; sem DML de inicialização, reescrita de históricos, recebimentos ou mensalidades automáticos.
+
+### Arquitetura e preservação
+
+O plano consulta primeiro o ciclo consolidado imutável. Uma janela utiliza esse fechamento original e o plano/snapshot da competência seguinte, respeitando mudanças futuras de corte. A consolidação e a constituição verificam o relógio após aquisição de locks; o trigger valida a origem e a janela, e a operação revalida depois de recibo/auditoria para rollback integral se a janela terminar durante uma espera interna.
+
+A mensalidade referencia a coorte do corte e seu período original mesmo quando ele já foi encerrado. Replays exatos de operações concluídas preservam o resultado fora da janela; requisições novas precisam estar na janela e não podem duplicar grupo/jogador/competência. Payload alterado não reaproveita recibo.
+
+A interface apresenta competências com janela aberta, corte, vencimento, limites, participantes e período histórico, obrigação já constituída e indicação de inativação posterior. Vencimento passado é informado antes da confirmação e preservado, sem juros, multas, quitação ou classificação automática de inadimplência. Receita avulsa continua independente de todas as obrigações.
+
+### Validação em andamento
+
+Testes novos cobrem os exemplos aprovados, ACLs privadas, fingerprints, rollback de DDL, relógio do processo e limites exatos. A suíte anterior roda antes da migration complementar para preservar suas evidências; novas regressões verificam as regras substituídas após D8. Resultados definitivos serão os do SHA final, sem atribuir PASS antecipado.
+
+O executor Cloud continua sem shell disponível; a edição usa a integração GitHub com atualização de ref condicionada ao HEAD esperado. Validação em PostgreSQL descartável/Actions, sem conexões ao projeto hospedado. Nenhum worktree local inacessível foi descartado. JWT real, Data API hospedada, SSR autenticado hospedado e Advisors oficiais não são comprovados por claims SQL isoladas.
+
+A migração de leitores legados de member_billing_terms para a projeção canônica continua necessária antes de implantação coordenada. Nenhum aceite dos riscos de dependências está implícito. PR #5 deve permanecer Draft; sem aplicação remota, merge, produção ou Incremento E.

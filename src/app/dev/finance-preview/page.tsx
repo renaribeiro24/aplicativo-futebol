@@ -21,6 +21,8 @@ export default async function FinanceDemo({
     owner,
     today: "2026-12-20",
     revenuesReady: true,
+    cycleCompletionReady:true,
+    monthlyWindows:manager?[{competence:"2026-11-01",cut:"2026-11-30",due:"2026-12-15",timezone:"America/Sao_Paulo",opensAt:"2026-12-01T00:00:00-03:00",endsAt:"2026-12-21T00:00:00-03:00",lastCutDay:"2026-12-20",pastDue:true,sealed:false,priceReady:true,amount:8000,eligible:[{player:other,name:"Jogador sintético",periodStart:"2026-11-01T00:00:00-03:00",periodEnd:"2026-12-03T12:00:00-03:00",inactiveAfterCut:true,active:false,obligation:null}]}]:[],
     cyclePreview: {
       competence: "2026-12-01",
       cut_on: "2026-12-10",
@@ -185,6 +187,7 @@ export default async function FinanceDemo({
     cycleSettings: [],
     cycles: [],
     eligibleMonthly: [],
+    monthlyWindows:[],
     currentModes: [],
     modeHistory: [],
     prices: [],

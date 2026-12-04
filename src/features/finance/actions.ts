@@ -88,7 +88,7 @@ export async function financeAction(
   if (["issue_monthly", "exempt_period"].includes(op) && !payload.player)
     return { error: "Selecione o beneficiário." };
   if (op === "issue_monthly" && !payload.competence)
-    return { error: "Informe o primeiro dia da competência atual." };
+    return { error: "Informe o primeiro dia da competência desejada." };
   if (
     op === "issue_match" &&
     (!payload.match ||
@@ -118,6 +118,7 @@ export async function financeAction(
   }
   if (op === "cycle_close" && !payload.competence)
     return { error: "Informe a competência." };
+  if (["issue_monthly","cycle_close","cycle_set"].includes(op) && typeof payload.competence==="string" && !payload.competence.endsWith("-01")) return {error:"A competência deve começar no primeiro dia do mês."};
   if (op === "mode_set") {
     const type = String(form.get("type") ?? "");
     if (!payload.id || !payload.from || !["monthly", "casual"].includes(type))

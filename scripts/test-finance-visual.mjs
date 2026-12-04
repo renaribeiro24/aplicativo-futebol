@@ -142,6 +142,13 @@ try {
             name === "player" ? 0 : 1,
           );
         }
+        if(name==="owner"||name==="admin"){
+ await page.getByLabel("Competência disponível",{exact:true}).waitFor();
+ await page.getByText("O vencimento original já passou.",{exact:false}).waitFor();
+ await page.getByText("inativado após o corte; elegibilidade histórica preservada",{exact:false}).waitFor();
+ await page.getByRole("button",{name:"Constituir com vencimento original",exact:true}).waitFor();
+ assert.equal(await page.getByLabel("Competência disponível",{exact:true}).inputValue(),"2026-11-01");
+}
         if (name === "admin") {
           assert.equal(
             await page

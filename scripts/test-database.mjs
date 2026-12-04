@@ -1,3 +1,4 @@
+import { runFinancialCompletionCalendar } from "./finance-completion-calendar.mjs";
 import { runConsolidationConcurrency } from "./finance-consolidation-concurrency.mjs";
 import { runFinancialCalendar } from "./finance-calendar.mjs";
 import { financialReviewSource, runFinanceReview } from "./finance-review.mjs";
@@ -207,6 +208,7 @@ try {
   const revenueMigration = migrations.find((name) =>
     name.endsWith("_member_financial_extra_revenues.sql"),
   );
+  const completionMigration = migrations.find(name=>name.endsWith("_member_financial_cycle_completion.sql"));
   // Apply legacy contract regressions before checking intentionally changed contracts.
   // Apply every migration in order; the new rule preserves unconfigured groups.
   for (const name of migrations) {
@@ -217,6 +219,7 @@ try {
       name === financialMigration ||
       name === closeFixMigration ||
       name === cycleMigration ||
+      name === completionMigration ||
       name === revenueMigration
     )
       continue;
@@ -352,6 +355,16 @@ try {
               (validation.stderr.match(/NOTICE:\s+ok -/g) ?? []).length +
               " assertions",
           );
+
+          if(completionMigration){
+           const keep=source=>source.replace(/\nbegin;/,"\n").replace(/\nrollback;\s*$/,"\n");
+           const preserving=sql("begin;"+extended.join(";")+";"+newTests+";"+
+            "create temp table d8_before as select md5(jsonb_build_object('obligations',(select jsonb_agg(to_jsonb(x)order by id)from private.financial_obligations x),'revenues',(select jsonb_agg(to_jsonb(x)order by id)from private.extra_revenues x),'cycles',(select jsonb_agg(to_jsonb(x)order by id)from private.financial_cycles x))::text)as fingerprint;"+
+            readFileSync(path.join(root,"supabase/migrations",completionMigration),"utf8")+";"+
+            "select pg_temp.ok((select fingerprint from d8_before)=md5(jsonb_build_object('obligations',(select jsonb_agg(to_jsonb(x)order by id)from private.financial_obligations x),'revenues',(select jsonb_agg(to_jsonb(x)order by id)from private.extra_revenues x),'cycles',(select jsonb_agg(to_jsonb(x)order by id)from private.financial_cycles x))::text),'D8 no-L fingerprints unchanged');"+
+            keep(readFileSync(path.join(root,"tests/database/member-financial-completion.sql"),"utf8"))+";rollback;");
+           console.log("FINANCE D8-D10 without L PASS: "+(preserving.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions including D5/D6");
+          }
         }
       }
       if (
@@ -1685,6 +1698,20 @@ try {
       sqlAsync,
       holdGroupLock,
     });
+  if(completionMigration){
+   const completion=readFileSync(path.join(root,"supabase/migrations",completionMigration),"utf8");
+   const hash=()=>sql("select md5(jsonb_build_object('groups',(select jsonb_agg(to_jsonb(x)order by id)from public.groups x),'members',(select jsonb_agg(to_jsonb(x)order by id)from public.group_members x),'periods',(select jsonb_agg(to_jsonb(x)order by id)from public.member_participation_periods x),'terms',(select jsonb_agg(to_jsonb(x)order by id)from public.member_billing_terms x),'modes',(select jsonb_agg(to_jsonb(x)order by id)from private.financial_mode_events x),'cycles',(select jsonb_agg(to_jsonb(x)order by id)from private.financial_cycles x),'obligations',(select jsonb_agg(to_jsonb(x)order by id)from private.financial_obligations x),'waivers',(select jsonb_agg(to_jsonb(x)order by obligation_id)from private.obligation_waivers x),'revenues',(select jsonb_agg(to_jsonb(x)order by id)from private.extra_revenues x),'audit',(select jsonb_agg(to_jsonb(x)order by id)from private.finance_audit x),'receipts',(select jsonb_agg(to_jsonb(x)order by actor,request)from private.finance_receipts x))::text);").stdout.trim();
+   const before=hash();
+   const fail=docker(sqlArgs,"begin;"+completion+";select 1/0;commit;",true);
+   if(fail.status===0||hash()!==before||sql("select to_regprocedure('private.financial_cycle_window(uuid,date)')is null;").stdout.trim()!=="t")throw Error("D8 migration rollback failure");
+   sql("begin;"+completion+";commit;");
+   if(hash()!==before)throw Error("D8 migration modified historical rows");
+   console.log("FINANCE D8 migration preservation PASS: complete synthetic row fingerprints unchanged; transactional DDL rollback");
+   const checked=sql(readFileSync(path.join(root,"tests/database/member-financial-completion.sql"),"utf8"));
+   console.log("FINANCE D8-D10 with L PASS: "+(checked.stderr.match(/NOTICE:\s+ok -/g)??[]).length+" assertions");
+   await runFinancialCompletionCalendar({docker,sql,container,image,randomUUID,sleep,sqlAsync,holdGroupLock});
+  }
+
 } finally {
   docker(["rm", "--force", "--volumes", container], undefined, true);
 }
