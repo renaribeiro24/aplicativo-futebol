@@ -185,17 +185,30 @@ export function MembersPanel({
                         <ul className="space-y-1 text-sm">
                           {m.terms.map((t) => (
                             <li key={t.id}>
-                              {modality(t.type)} · {date(t.from)} —{" "}
-                              {t.until
-                                ? date(t.until) + " (fim exclusivo)"
-                                : "sem encerramento"}
+                              {modality(t.type)} ·{" "}
+                              {t.revision
+                                ? "Revisão registrada: " + t.effectiveLocal
+                                : date(t.from)}{" "}
+                              —{" "}
+                              {t.revision
+                                ? "preservada no histórico"
+                                : t.until
+                                  ? date(t.until) + " (fim exclusivo)"
+                                  : "sem encerramento"}
+                              {t.periodClosed === true && (
+                                <span className="block text-muted-foreground">
+                                  Período encerrado: sem efeito no retorno.
+                                </span>
+                              )}
                             </li>
                           ))}
                         </ul>
                       </>
                     )}
                     <p className="text-sm text-muted-foreground">
-                      A identidade e as participações anteriores são
+                      Alterações de modalidade podem vigorar hoje, a partir do
+                      registro, ou em data futura. O pagamento segue o corte do
+                      ciclo. A identidade e as participações anteriores são
                       preservadas. Estatísticas por partida serão tratadas no
                       próximo incremento.
                     </p>
@@ -252,7 +265,7 @@ export function MembersPanel({
                           </select>
                         </label>
                         <label className="grid gap-2 text-sm">
-                          Início futuro
+                          Início (hoje ou futuro)
                           <input
                             type="date"
                             name="from"
@@ -262,8 +275,9 @@ export function MembersPanel({
                         </label>
                         <p className="text-sm text-muted-foreground">
                           Sem efeito retroativo, pró-rata ou geração de
-                          cobranças. Uma vigência futura conflitante será
-                          rejeitada.
+                          cobranças. Hoje vale a hora do registro. Agendamentos
+                          posteriores permanecem no histórico e podem ser
+                          revistos.
                         </p>
                       </MemberForm>
                     </div>
